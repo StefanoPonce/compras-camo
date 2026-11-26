@@ -7,6 +7,7 @@ import AdjuntoRenglon from "./adjunto-renglon";
 import { PROGRAMAS } from "@/lib/programas";
 import { DEPENDENCIAS, textoDependencia } from "@/lib/dependencias";
 import { UNIDADES, etiquetaUnidad, normalizarUnidad } from "@/lib/unidades";
+import { ordenarMateriales } from "@/lib/materiales-filtros";
 
 type MaterialOrden = {
   id: number;
@@ -62,6 +63,11 @@ type FormularioProps = {
    *  la gerencia de quien la pide y solo el administrador la cambia editando
    *  el usuario. Sin valor (cuentas sin área), se elige en el desplegable. */
   dependenciaFija?: string | null;
+  /** Exige el campo "Área de" al enviar. Se usa al crear una requisición
+   *  nueva; al editar una vieja no se pide, porque puede haberse guardado
+   *  antes de que este dato fuera obligatorio. La dependencia ya es
+   *  obligatoria en ambos casos (la pone la cuenta o el desplegable). */
+  exigirArea?: boolean;
 };
 
 function lineaVacia(): LineaOrden {
@@ -137,7 +143,7 @@ function SelectPrograma({
   );
 }
 
-export default function FormularioOrden({ accion, materiales, proveedores, inicial, cancelarHref = "/ordenes", textoEnviar = "Enviar requisición", permitirBorrador = true, dependenciaFija = null }: FormularioProps) {
+export default function FormularioOrden({ accion, materiales, proveedores, inicial, cancelarHref = "/ordenes", textoEnviar = "Enviar requisición", permitirBorrador = true, dependenciaFija = null, exigirArea = false }: FormularioProps) {
   const [estado, envia] = useFormState(accion, { error: null });
   // Un borrador puede haberse guardado sin ningún material, y `[]` es
   // verdadero en JavaScript: sin el largo, una lista vacía dejaría la tabla
@@ -201,9 +207,7 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
       vistos.add(clave);
     }
 
-    return [...materiales].sort((a, b) =>
-      a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }),
-    ).map((m) => {
+    return ordenarMateriales(materiales).map((m) => {
       const clave = m.nombre.toLocaleLowerCase("es");
       return { ...m, etiqueta: repetidos.has(clave) ? `${m.nombre} (${m.codigo})` : m.nombre };
     });
@@ -222,7 +226,9 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
 
       <div className="grid sm:grid-cols-2 gap-3.5">
         <div>
-          <label className="block text-sm text-tinta2 mb-1.5 font-medium">Dependencia</label>
+          <label className="block text-sm text-tinta2 mb-1.5 font-medium">
+            Dependencia <span className="text-rojo">(obligatoria)</span>
+          </label>
           {/* Quien ya tiene gerencia asignada en su cuenta no elige: la
               dependencia queda fija en SU área (el servidor además la impone,
               así que ni cambiando el formulario se puede mover). */}
@@ -259,10 +265,19 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
           )}
         </div>
         {/* El área que pide el material: texto libre, se muestra arriba de la
-            requisición cuando se visualiza. */}
+            requisición cuando se visualiza. En una requisición nueva es
+            obligatoria (el servidor también la exige al enviar). */}
         <div>
-          <label className="block text-sm text-tinta2 mb-1.5 font-medium" htmlFor="area">Área de</label>
-          <input id="area" className="campo-input" name="area" defaultValue={inicial?.area || ""} />
+          <label className="block text-sm text-tinta2 mb-1.5 font-medium" htmlFor="area">
+            Área de {exigirArea && <span className="text-rojo">(obligatoria)</span>}
+          </label>
+          <input
+            id="area"
+            className="campo-input"
+            name="area"
+            required={exigirArea}
+            defaultValue={inicial?.area || ""}
+          />
         </div>
         <div className="sm:col-span-2">
           <label className="block text-sm text-tinta2 mb-1.5 font-medium">Observaciones</label>

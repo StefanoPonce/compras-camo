@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeVerModulo } from "@/lib/permisos";
 import { crearListadoPdf, type ValorPdf } from "@/lib/exportar-pdf";
-import { describirFiltrosMateriales, normalizarFiltrosMateriales, whereMateriales } from "@/lib/materiales-filtros";
+import { describirFiltrosMateriales, normalizarFiltrosMateriales, ordenarMateriales, whereMateriales } from "@/lib/materiales-filtros";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,11 +20,14 @@ export async function GET(request: Request) {
 
   const filtros = normalizarFiltrosMateriales(Object.fromEntries(new URL(request.url).searchParams));
 
-  const materiales = await prisma.material.findMany({
-    where: whereMateriales(filtros),
-    include: { proveedor: { select: { nombre: true } } },
-    orderBy: [{ codigo: "asc" }],
-  });
+  const materiales = ordenarMateriales(
+    await prisma.material.findMany({
+      where: whereMateriales(filtros),
+      include: { proveedor: { select: { nombre: true } } },
+      // Sin orderBy: el orden lo manda ordenarMateriales() (por nombre, en
+      // español), para que el PDF salga igual que la pantalla.
+    }),
+  );
 
   const filas: ValorPdf[][] = materiales.map((m) => [
     m.codigo,

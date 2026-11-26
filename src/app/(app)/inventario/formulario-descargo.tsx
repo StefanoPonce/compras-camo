@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useRef } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { descargarInventario } from "../actions";
 
@@ -26,6 +27,15 @@ export default function FormularioDescargo({
   textoVacio?: string;
 }) {
   const [estado, accion] = useFormState(descargarInventario, { error: null });
+  const formulario = useRef<HTMLFormElement>(null);
+
+  // Tras un descargo exitoso se vacían cantidad y motivo (y el material
+  // vuelve al de arriba de la lista): si no, quedaría escrito lo mismo y un
+  // segundo clic en "Descargar" repetiría el movimiento sin querer.
+  useEffect(() => {
+    if (!estado.exito) return;
+    formulario.current?.reset();
+  }, [estado]);
 
   const elegido = materiales.find((m) => m.id === inicial) || materiales[0];
   const disponibles = materiales.filter((m) => m.existencia > 0);
@@ -41,7 +51,12 @@ export default function FormularioDescargo({
   return (
     <details className="tarjeta p-4 mb-5" open={Boolean(inicial)}>
       <summary className="btn cursor-pointer select-none">+ Nuevo descargo (salida de bodega)</summary>
-      <form action={accion} className="grid sm:grid-cols-2 gap-3 mt-4">
+      <form ref={formulario} action={accion} className="grid sm:grid-cols-2 gap-3 mt-4">
+        {estado.exito && (
+          <div className="sm:col-span-2 bg-verdeclaro text-verde text-sm px-3 py-2 rounded-lg border border-verde/20">
+            ✓ {estado.exito}
+          </div>
+        )}
         {estado.error && (
           <div className="sm:col-span-2 bg-rojoclaro text-rojo text-sm px-3 py-2 rounded-lg">{estado.error}</div>
         )}

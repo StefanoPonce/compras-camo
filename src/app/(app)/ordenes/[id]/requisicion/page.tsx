@@ -8,7 +8,8 @@ import { textoDependencia } from "@/lib/dependencias";
 import { veLaRequisicion } from "@/lib/alcance-area";
 import { etiquetaUnidad } from "@/lib/unidades";
 import ImagenLogo from "./imagen-logo";
-import BotonImprimirRequisicion from "./boton-imprimir";
+import BotonExportarPdf from "../../../boton-exportar-pdf";
+import BotonPdf from "../../../boton-pdf";
 import Link from "next/link";
 
 function fecha(d: Date) {
@@ -46,13 +47,18 @@ export default async function Requisicion({ params }: { params: { id: string } }
 
   return (
     <div className="max-w-3xl mx-auto">
-      {/* Los dos botones de esta fila no se imprimen: en papel solo va la
-          hoja. "Regresar" devuelve a la requisición de la que se vino. */}
+      {/* Los botones de esta fila no se imprimen: en papel solo va la hoja.
+          "Exportar a PDF" baja el archivo armado en el servidor (igual que
+          en Materiales) e "Imprimir" abre el diálogo del navegador.
+          "Regresar" devuelve a la requisición de la que se vino. */}
       <div className="flex items-center justify-between gap-2 flex-wrap mb-4 no-imprimir">
         <Link href={`/ordenes/${o.id}`} className="btn-secundario">
           Regresar
         </Link>
-        <BotonImprimirRequisicion />
+        <div className="flex gap-2 flex-wrap">
+          <BotonExportarPdf href={`/ordenes/${o.id}/requisicion/exportar-pdf`} />
+          <BotonPdf texto="Imprimir" />
+        </div>
       </div>
 
       {/* A partir de aquí, todo está pensado para verse igual en pantalla

@@ -396,10 +396,13 @@ export async function crearOrden(_prev: EstadoForm, datos: FormData): Promise<Es
   const justificacion = String(datos.get("justificacion") || "").trim();
   const items = leerItems(datos, { borrador: esBorrador });
 
-  // Un borrador se guarda con lo que haya: por eso estas revisiones solo
+  // Un borrador se guarda con lo que haya: por estas revisiones solo
   // aplican cuando la requisición se envía de verdad.
   if (!esBorrador) {
     if (!dependencia) return { error: "La dependencia es obligatoria." };
+    // En una requisición nueva el área que pide también es obligatoria (el
+    // formulario la marca; aquí se valida por si se manda sin el navegador).
+    if (!area) return { error: "El área que pide (Área de) es obligatoria." };
     if (!items.length) return { error: "Agrega al menos un material con cantidad mayor a cero." };
     // El programa ahora es de cada renglón, así que se revisa material por
     // material en vez de una sola vez para toda la requisición.
@@ -829,7 +832,11 @@ export async function actualizarConteoRenglon(
  *  el solicitante de ESA requisición, cuando ya esté aprobada o recibida (no
  *  se recibe algo que todavía no se ha autorizado) Y cuando el producto ya
  *  esté gestionado o comprado: un renglón todavía "Pendiente" no ofrece el
- *  botón. */
+ *  botón.
+ *
+ *  La marca es definitiva: `confirmado` solo puede ser true. Quitarla no está
+ *  permitido ni desde la interfaz (no hay botón de deshacer) ni desde acá,
+ *  para que un "Recibido" no se pueda revertir. */
 export async function confirmarReciboProducto(
   lineaId: number,
   confirmado: boolean,
@@ -838,6 +845,12 @@ export async function confirmarReciboProducto(
 
   if (!Number.isInteger(lineaId)) return { error: "No se pudo identificar el producto." };
   if (typeof confirmado !== "boolean") return { error: "Marca no válida." };
+
+  // La confirmación no se puede quitar: ni la interfaz ofrece el botón ni se
+  // acepta la orden por acá (alguien podría llamar a la acción a mano).
+  if (!confirmado) {
+    return { error: "La confirmación de recepción no se puede deshacer: el producto ya queda como recibido." };
+  }
 
   const linea = await prisma.detalleOrden.findUnique({
     where: { id: lineaId },
@@ -862,11 +875,14 @@ export async function confirmarReciboProducto(
     };
   }
 
+  // Ya estaba confirmado: no se vuelve a marcar (así no se pisa la fecha en
+  // la que de verdad llegó).
+  if (linea.recibidoSolicitante) return {};
+
   // El producto debe estar resuelto (Gestionado o ENTREGADO) antes de que el
   // solicitante confirme que le llegó: mientras siga "Pendiente" todavía ni se
-  // gestionó ni se compró, así que no hay nada que recibir. Deshacer una marca
-  // vieja sí se permite sin importar el estado.
-  if (confirmado && linea.estadoGestion === "Pendiente") {
+  // gestionó ni se compró, así que no hay nada que recibir.
+  if (linea.estadoGestion === "Pendiente") {
     return {
       error:
         "Este producto todavía no está gestionado ni comprado: se puede marcar como recibido cuando esté resuelto.",
@@ -875,15 +891,13 @@ export async function confirmarReciboProducto(
 
   await prisma.detalleOrden.update({
     where: { id: linea.id },
-    data: confirmado
-      ? { recibidoSolicitante: true, recibidoSolicitanteEn: new Date() }
-      : { recibidoSolicitante: false, recibidoSolicitanteEn: null },
+    data: { recibidoSolicitante: true, recibidoSolicitanteEn: new Date() },
   });
 
   await registrarMovimiento({
     usuarioId: Number(sesion.user.id),
     modulo: "Requisiciones",
-    accion: confirmado ? "Marcó producto como recibido" : "Dejó de marcar un producto como recibido",
+    accion: "Marcó producto como recibido",
     detalle: `${linea.orden.folio} — ${linea.material.nombre}`,
   });
 
@@ -1236,5 +1250,8 @@ export async function descargarInventario(_prev: EstadoForm, datos: FormData): P
   revalidatePath("/inventario");
   revalidatePath("/materiales");
   revalidatePath("/");
-  return { error: null };
+  return {
+    error: null,
+    exito: `Descarga exitosa: -${cantidad} ${material.unidad.toLowerCase()} de "${material.nombre}" (existencia ${existenciaDespues}).`,
+  };
 }

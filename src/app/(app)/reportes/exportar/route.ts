@@ -7,8 +7,11 @@ import {
   etiquetaFiltro,
   fecha,
   hoy,
+  normalizarTipoReporte,
+  nombreArchivoReporte,
   obtenerReporte,
   primerDiaDelMes,
+  tituloReporte,
 } from "@/lib/reportes";
 
 export const runtime = "nodejs";
@@ -31,18 +34,21 @@ export async function GET(request: Request) {
   const desde = url.searchParams.get("desde") || primerDiaDelMes();
   const hasta = url.searchParams.get("hasta") || hoy();
   const estado = url.searchParams.get("estado") || "AR";
-  const esInsumos = url.searchParams.get("reporte") === "insumos";
+  const reporte = normalizarTipoReporte(url.searchParams.get("reporte"));
+  // "insumos" y "comprados" bajan las mismas dos hojas (por material y por
+  // categoría); "gestionado" lleva las suyas (por estado y por proveedor).
+  const esPorMaterial = reporte !== "gestionado";
 
-  const datos = await obtenerReporte({ desde, hasta, estado });
+  const datos = await obtenerReporte({ desde, hasta, estado, tipo: reporte });
 
-  const titulo = esInsumos ? "Reporte de insumos comprados" : "Reporte de gestión de compras";
+  const titulo = tituloReporte(reporte);
   const descripcion = `Fundación CAMO · Del ${fecha(desde)} al ${fecha(hasta)} · ${etiquetaFiltro(estado)}`;
 
-  const hojas: HojaExcel[] = esInsumos
+  const hojas: HojaExcel[] = esPorMaterial
     ? [
         {
           nombreHoja: "Por material",
-          titulo: "Insumos comprados por material",
+          titulo: reporte === "comprados" ? "Compras realizadas por material" : "Insumos comprados por material",
           columnas: [
             { header: "Código", width: 17 },
             { header: "Material", width: 38 },
@@ -117,6 +123,6 @@ export async function GET(request: Request) {
   const archivo = await crearExcelConHojas({ titulo, descripcion, hojas });
 
   const marca = new Date().toISOString().slice(0, 10);
-  const nombre = esInsumos ? `reporte-insumos-${marca}.xlsx` : `reporte-gestion-${marca}.xlsx`;
+  const nombre = `${nombreArchivoReporte(reporte)}-${marca}.xlsx`;
   return respuestaExcel(archivo, nombre);
 }

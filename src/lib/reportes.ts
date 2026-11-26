@@ -4,13 +4,28 @@
 // números de uno y otro nunca se contradigan: si se cambian las reglas de
 // qué entra al reporte, cambian en los dos lados a la vez.
 
-import type { Material } from "@prisma/client";
+import type { EstadoGestion, Material } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { unidadesDe } from "@/lib/consolidacion";
+import { cantidadesDeRenglon } from "@/lib/estado-gestion";
 
 export const ESTADOS_VALIDOS = ["Pendiente", "Aprobada", "Rechazada", "Recibida"] as const;
 
 export type EstadoOrden = (typeof ESTADOS_VALIDOS)[number];
+
+/** Renglón de una requisición tal como lo trae Prisma: lo que se pide más los
+ *  contadores de lo que ya se gestionó y lo que ya se compró. Son los mismos
+ *  campos que necesita RenglonCiclo, así que se puede repartir con
+ *  cantidadesDeRenglon y el número sale igual que en el resto de la app. */
+export type ItemOrdenReporte = {
+  materialId: number;
+  cantidad: number;
+  unidad: string;
+  cantidadGestionada: number;
+  cantidadComprada: number;
+  estadoGestion: EstadoGestion;
+  material: Material;
+};
 
 export type OrdenReporte = {
   id: number;
@@ -19,7 +34,7 @@ export type OrdenReporte = {
   estado: EstadoOrden;
   proveedorId: number | null;
   proveedor: { id: number; nombre: string } | null;
-  items: { materialId: number; cantidad: number; unidad: string; material: Material }[];
+  items: ItemOrdenReporte[];
 };
 
 export type FilaEstado = { estado: string; cant: number; unidades: number };
@@ -40,6 +55,47 @@ export type DatosReporte = {
   filasCategoria: FilaCategoria[];
   unidadesCompradas: number;
 };
+
+/** Tipos de reporte del desplegable "Tipo de reporte" de /reportes.
+ *  Los tres comparten el mismo período y el mismo filtro de estados; cambia
+ *  QUÉ se cuenta en las tablas. */
+export const TIPOS_REPORTE = ["gestionado", "insumos", "comprados"] as const;
+
+export type TipoReporte = (typeof TIPOS_REPORTE)[number];
+
+/** Traduce el parámetro "reporte" de la URL a un tipo válido. Lo que no sea
+ *  uno de los tres cae a "gestionado", que es lo que se ve por omisión. */
+export function normalizarTipoReporte(reporte: string | null | undefined): TipoReporte {
+  return (TIPOS_REPORTE as readonly string[]).includes(reporte ?? "")
+    ? (reporte as TipoReporte)
+    : "gestionado";
+}
+
+/** Título del reporte, igual en pantalla, en el Excel y en el PDF. */
+export function tituloReporte(tipo: TipoReporte): string {
+  if (tipo === "insumos") return "Reporte de insumos comprados";
+  if (tipo === "comprados") return "Reporte de compras realizadas";
+  return "Reporte de gestión de compras";
+}
+
+/** Nombre corto del archivo descargado (sin fecha): reporte-compras-… */
+export function nombreArchivoReporte(tipo: TipoReporte): string {
+  if (tipo === "insumos") return "reporte-insumos";
+  if (tipo === "comprados") return "reporte-compras";
+  return "reporte-gestion";
+}
+
+/**
+ * Cuántas unidades de ESTE renglón ya compró el módulo Compras.
+ *
+ * Es la cifra que entra al reporte "comprados": los contadores se recortan al
+ * renglón y un renglón "Entregado" de antes de que existiera el contador de
+ * compras aporta su cantidad entera (mismas reglas que el desglose de estados,
+ * así el reporte no dice otra cosa que lo que muestran las pantallas).
+ */
+export function unidadesCompradasDe(item: ItemOrdenReporte): number {
+  return cantidadesDeRenglon(item, true, true).Entregado;
+}
 
 /** En los reportes el estado "Recibida" se muestra como "Entregada". */
 export function nombreEstado(estado: string): string {
@@ -91,19 +147,31 @@ export function etiquetaFiltro(estadoParam: string | null | undefined): string {
 /**
  * Arma el reporte: trae las órdenes del período y las agrupa por estado, por
  * proveedor, por material y por categoría.
+ *
+ * `tipo` decide qué cuenta en las tablas:
+ *
+ *   "gestionado" → las requisiciones del período con lo que se pidió completo.
+ *   "insumos"    → mismos datos, para mostrarlos por material y categoría.
+ *   "comprados"  → solo lo que el módulo Compras ya registró como comprado:
+ *                  las requisiciones sin unidades compradas no entran y cada
+ *                  renglón aporta su cantidadComprada, no la que se pidió.
+ *
+ * El filtro `estado` se aplica encima, en los tres casos.
  */
 export async function obtenerReporte({
   desde,
   hasta,
   estado,
+  tipo = "gestionado",
 }: {
   desde: string;
   hasta: string;
   estado?: string | null;
+  tipo?: TipoReporte;
 }): Promise<DatosReporte> {
   const estados = estadosDelFiltro(estado);
 
-  const ordenes = (await prisma.ordenCompra.findMany({
+  const traídas = (await prisma.ordenCompra.findMany({
     where: {
       fecha: { gte: new Date(desde + "T00:00:00"), lte: new Date(hasta + "T23:59:59") },
       estado: { in: estados },
@@ -111,6 +179,23 @@ export async function obtenerReporte({
     include: { proveedor: true, items: { include: { material: true } } },
     orderBy: { fecha: "asc" },
   })) as unknown as OrdenReporte[];
+
+  // En el reporte "comprados" cada renglón se queda SOLO con las unidades que
+  // Compras ya compró: los que no llevan nada comprado se caen, y la
+  // requisición sale del reporte si queda sin renglones. Así las cuatro
+  // tablas de abajo (estado, proveedor, material y categoría) cuentan lo
+  // mismo sin tener que repetir la condición en cada una.
+  const ordenes: OrdenReporte[] =
+    tipo === "comprados"
+      ? traídas
+          .map((o) => ({
+            ...o,
+            items: o.items
+              .map((it) => ({ ...it, cantidad: unidadesCompradasDe(it) }))
+              .filter((it) => it.cantidad > 0),
+          }))
+          .filter((o) => o.items.length > 0)
+      : traídas;
 
   // Unidades por estado: cada renglón aporta las unidades que pide la orden.
   const unidadesDeLaOrden = (o: OrdenReporte) => o.items.reduce((s, it) => s + it.cantidad, 0);

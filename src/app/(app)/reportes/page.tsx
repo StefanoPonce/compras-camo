@@ -2,9 +2,10 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { puede, puedeVerModulo } from "@/lib/permisos";
-import { fecha, hoy, etiquetaFiltro, obtenerReporte, primerDiaDelMes } from "@/lib/reportes";
-import BotonImprimir from "./boton-imprimir";
+import { fecha, hoy, etiquetaFiltro, normalizarTipoReporte, obtenerReporte, primerDiaDelMes, tituloReporte } from "@/lib/reportes";
 import BotonExportarExcel from "../boton-exportar-excel";
+import BotonExportarPdf from "../boton-exportar-pdf";
+import BotonPdf from "../boton-pdf";
 import EncabezadoImpresion from "../encabezado-impresion";
 
 export default async function Reportes({
@@ -17,17 +18,20 @@ export default async function Reportes({
   const desde = searchParams.desde || primerDiaDelMes();
   const hasta = searchParams.hasta || hoy();
   const estadoParam = searchParams.estado || "AR";
-  const reporte = searchParams.reporte === "insumos" ? "insumos" : "gestionado";
+  const reporte = normalizarTipoReporte(searchParams.reporte);
   const esGestionado = reporte === "gestionado";
+  const esComprados = reporte === "comprados";
 
-  // El Excel se arma con los mismos filtros que se están viendo en pantalla.
-  const exportarHref =
-    `/reportes/exportar?${new URLSearchParams({
-      reporte,
-      desde,
-      hasta,
-      estado: estadoParam,
-    }).toString()}`;
+  // El Excel y el PDF se arman con los mismos filtros que se están viendo en
+  // pantalla: lo que se ve es lo que se baja.
+  const exportarParams = new URLSearchParams({
+    reporte,
+    desde,
+    hasta,
+    estado: estadoParam,
+  });
+  const exportarHref = `/reportes/exportar?${exportarParams.toString()}`;
+  const exportarPdfHref = `/reportes/exportar-pdf?${exportarParams.toString()}`;
 
   const {
     ordenes,
@@ -36,7 +40,7 @@ export default async function Reportes({
     filasMaterial,
     filasCategoria,
     unidadesCompradas,
-  } = await obtenerReporte({ desde, hasta, estado: estadoParam });
+  } = await obtenerReporte({ desde, hasta, estado: estadoParam, tipo: reporte });
 
   return (
     <>
@@ -44,7 +48,7 @@ export default async function Reportes({
           reporte, con qué filtros se armó y quién lo sacó. No se ve en
           pantalla; aparece al imprimir o al guardar como PDF. */}
       <EncabezadoImpresion
-        titulo={esGestionado ? "Reporte de gestión de compras" : "Reporte de insumos comprados"}
+        titulo={tituloReporte(reporte)}
         descripcion={`Del ${fecha(desde)} al ${fecha(hasta)}`}
         filtros={etiquetaFiltro(estadoParam)}
         usuario={sesion.user.name || sesion.user.usuario || undefined}
@@ -57,6 +61,11 @@ export default async function Reportes({
             <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
               Visión de la gestión de compras: requisiciones por estado y materiales agrupados por proveedor, para el período que elijas.
             </p>
+          ) : esComprados ? (
+            <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
+              Solo lo que el módulo Compras ya registró como comprado en el período: requisiciones que aportaron
+              unidades compradas, contadas por material y por categoría.
+            </p>
           ) : (
             <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
               Detalle de los insumos y materiales comprados en el período, por material y por categoría.
@@ -64,8 +73,10 @@ export default async function Reportes({
           )}
         </div>
         <div className="ml-auto flex gap-2 flex-wrap items-center">
-          <BotonExportarExcel href={exportarHref} texto="Exportar a Excel" />
-          <BotonImprimir />
+          {/* Mismo orden y mismos botones que el módulo de Materiales. */}
+          <BotonExportarExcel href={exportarHref} />
+          <BotonExportarPdf href={exportarPdfHref} />
+          <BotonPdf texto="Imprimir" />
         </div>
       </div>
 
@@ -75,6 +86,7 @@ export default async function Reportes({
           <select className="campo-input" name="reporte" defaultValue={reporte}>
             <option value="gestionado">Gestionado</option>
             <option value="insumos">Insumos comprados</option>
+            <option value="comprados">Comprados</option>
           </select>
         </div>
         <div>
@@ -157,22 +169,27 @@ export default async function Reportes({
         </>
       ) : (
         <>
+          {/* "Insumos comprados" y "Comprados" se leen igual (por material y
+              por categoría); cambian de dónde sale el número y cómo se llama
+              cada tabla. */}
           <div className="grid gap-3.5 mb-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px,1fr))" }}>
             <div className="tarjeta p-4">
               <div className="font-sora text-2xl font-semibold">{unidadesCompradas}</div>
-              <div className="text-sm text-tinta2 mt-1">Unidades compradas</div>
+              <div className="text-sm text-tinta2 mt-1">{esComprados ? "Unidades ya compradas" : "Unidades compradas"}</div>
             </div>
             <div className="tarjeta p-4">
               <div className="font-sora text-2xl font-semibold">{filasMaterial.length}</div>
               <div className="text-sm text-tinta2 mt-1">Materiales distintos</div>
             </div>
             <div className="tarjeta p-4">
-              <div className="font-sora text-2xl font-semibold">{unidadesCompradas}</div>
-              <div className="text-sm text-tinta2 mt-1">Unidades compradas</div>
+              <div className="font-sora text-2xl font-semibold">{ordenes.length}</div>
+              <div className="text-sm text-tinta2 mt-1">Requisiciones incluidas</div>
             </div>
           </div>
 
-          <h3 className="text-base font-sora font-semibold mb-2.5">Insumos comprados por material</h3>
+          <h3 className="text-base font-sora font-semibold mb-2.5">
+            {esComprados ? "Compras realizadas por material" : "Insumos comprados por material"}
+          </h3>
           {filasMaterial.length ? (
             <div className="tarjeta overflow-x-auto mb-6">
               <table className="w-full tabla" style={{ minWidth: 560 }}>
@@ -197,7 +214,11 @@ export default async function Reportes({
               </table>
             </div>
           ) : (
-            <div className="tarjeta p-10 text-center text-tinta2 mb-6">No hay insumos comprados en ese período con ese filtro.</div>
+            <div className="tarjeta p-10 text-center text-tinta2 mb-6">
+              {esComprados
+                ? "No hay unidades compradas por el módulo Compras en ese período con ese filtro."
+                : "No hay insumos comprados en ese período con ese filtro."}
+            </div>
           )}
 
           <h3 className="text-base font-sora font-semibold mb-2.5">Por categoría de material</h3>

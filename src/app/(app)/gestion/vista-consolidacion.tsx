@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
@@ -10,7 +9,9 @@ import {
 } from "@/lib/consolidacion";
 import { puede, puedeVerModulo } from "@/lib/permisos";
 import BotonExportarExcel from "../boton-exportar-excel";
-import BotonImprimir from "../reportes/boton-imprimir";
+import BotonExportarPdf from "../boton-exportar-pdf";
+import BotonPdf from "../boton-pdf";
+import EncabezadoImpresion from "../encabezado-impresion";
 import TablaConsolidacion from "./tabla-consolidacion";
 
 function numero(n: number) {
@@ -42,40 +43,24 @@ export default async function VistaConsolidacion({
   const q = searchParams.q || "";
   const { ordenes, grupos } = await obtenerConsolidacion({ filtro, q });
 
-  const totalRenglones = ordenes.reduce((suma, orden) => suma + orden.items.length, 0);
   const unidadesGeneral = grupos.reduce((suma, grupo) => suma + grupo.unidades, 0);
   const nombreFiltro = FILTROS_CONSOLIDACION.find((opcion) => opcion.valor === filtro)?.etiqueta || "Aprobadas";
-  const generado = new Date().toLocaleString("es-HN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
   const exportarParams = new URLSearchParams({ estado: filtro });
   if (q.trim()) exportarParams.set("q", q.trim());
   const exportarHref = `/gestion/exportar?${exportarParams.toString()}`;
+  // Mismos filtros para el PDF: lo que se ve en pantalla es lo que se baja.
+  const exportarPdfHref = `/gestion/exportar-pdf?${exportarParams.toString()}`;
 
   return (
     <>
-      <div className="solo-impresion mb-5">
-        <div className="flex items-center gap-3 border-b border-borde pb-3">
-          <Image src="/logo-camo.png" alt="Logo Fundación CAMO" width={52} height={52} />
-          <div>
-            <div className="font-sora font-semibold">Fundación CAMO</div>
-            <h1 className="font-sora text-xl font-semibold">Consolidación de compras</h1>
-            <div className="text-xs text-tinta2 mt-1">
-              Requisiciones: {nombreFiltro} · Generado el {generado}
-            </div>
-          </div>
-        </div>
-        <div className="grid grid-cols-4 gap-3 mt-4 text-sm">
-          <div><span className="text-tinta2">Requisiciones:</span> <strong>{ordenes.length}</strong></div>
-          <div><span className="text-tinta2">Proveedores:</span> <strong>{grupos.length}</strong></div>
-          <div><span className="text-tinta2">Renglones:</span> <strong>{totalRenglones}</strong></div>
-          <div><span className="text-tinta2">Unidades consolidadas:</span> <strong>{numero(unidadesGeneral)}</strong></div>
-        </div>
-      </div>
+      {/* Encabezado impreso: banner de CAMO (el mismo de /reportes), con el
+          título del reporte, con qué filtros se armó y quién lo generó. Solo
+          se ve al imprimir o guardar como PDF. */}
+      <EncabezadoImpresion
+        titulo="Consolidación de compras"
+        descripcion={`Requisiciones ${nombreFiltro.toLowerCase()}`}
+        usuario={sesion.user.name || sesion.user.usuario}
+      />
 
       <div className="flex items-start gap-3 flex-wrap mb-4 no-imprimir">
         <div>
@@ -91,8 +76,10 @@ export default async function VistaConsolidacion({
           </p>
         </div>
         <div className="ml-auto self-center flex gap-2 flex-wrap">
-          <BotonImprimir />
-          <BotonExportarExcel href={exportarHref} texto="Exportar consolidado" />
+          {/* Mismo orden y mismos botones que el módulo de Materiales. */}
+          <BotonExportarExcel href={exportarHref} />
+          <BotonExportarPdf href={exportarPdfHref} />
+          <BotonPdf texto="Imprimir" />
         </div>
       </div>
 

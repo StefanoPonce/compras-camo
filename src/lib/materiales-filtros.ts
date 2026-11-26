@@ -33,6 +33,27 @@ export function whereMateriales({
   };
 }
 
+/** Orden alfabético del catálogo: por NOMBRE, ignorando mayúsculas y
+ *  acentos, con el código como desempate (es la llave del catálogo, así que
+ *  dos materiales con el mismo nombre quedan siempre en el mismo orden).
+ *
+ *  Se aplica en JavaScript y no con el `orderBy` de Prisma a propósito: el
+ *  orden que devuelve la base depende de SU colación, y los nombres van en
+ *  mayúsculas con tildes, así que en una colación tipo C la Á cae después de
+ *  la Z y el listado sale desordenado. Con localeCompare("es") el resultado
+ *  es el mismo sin importar cómo esté configurada la base.
+ *
+ *  Va en un solo lugar para que la pantalla, el Excel y el PDF salgan en el
+ *  mismo orden (mismo motivo que los filtros de arriba). Devuelve un arreglo
+ *  nuevo, sin tocar el que se le pasa. */
+export function ordenarMateriales<T extends { nombre: string; codigo: string }>(materiales: T[]): T[] {
+  return [...materiales].sort(
+    (a, b) =>
+      a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }) ||
+      a.codigo.localeCompare(b.codigo, "es"),
+  );
+}
+
 /** Etiquetas legibles de los filtros activos, para encabezados de impresión,
  *  PDF y Excel ("Búsqueda: "agua" · Categoría: Bebidas · Con existencia"). */
 export function describirFiltrosMateriales({ q, cat, ex }: FiltrosMaterialesNormalizados): string {

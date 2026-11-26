@@ -333,7 +333,9 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
                 {/* El solicitante confirma, renglón por renglón, que ya le
                     llegó el material. Solo él puede poner esta marca, y solo
                     cuando el producto ya esté gestionado o comprado: si sigue
-                    Pendiente ni siquiera se ofrece el botón. Va pegada al
+                    Pendiente ni siquiera se ofrece el botón. Una vez puesta,
+                    la marca es definitiva: la fila queda con la etiqueta
+                    "Recibido" y su fecha, sin opción de quitarla. Va pegada al
                     borde derecho (col-acciones) para que se alcance a ver sin
                     arrastrar la tabla. */}
                 <td className="no-imprimir col-acciones">
@@ -342,7 +344,7 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
                     material={it.material.nombre}
                     confirmado={it.recibidoSolicitante}
                     fecha={it.recibidoSolicitanteEn ? fecha(it.recibidoSolicitanteEn) : null}
-                    puedeMarcar={puedeConfirmarRecibo && (it.estadoGestion !== "Pendiente" || it.recibidoSolicitante)}
+                    puedeMarcar={puedeConfirmarRecibo && it.estadoGestion !== "Pendiente"}
                   />
                 </td>
               </tr>

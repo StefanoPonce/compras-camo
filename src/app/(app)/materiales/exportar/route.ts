@@ -3,7 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { crearExcelBonito, respuestaExcel } from "@/lib/exportar-excel";
 import { prisma } from "@/lib/prisma";
 import { puedeVerModulo } from "@/lib/permisos";
-import { describirFiltrosMateriales, normalizarFiltrosMateriales, whereMateriales } from "@/lib/materiales-filtros";
+import { describirFiltrosMateriales, normalizarFiltrosMateriales, ordenarMateriales, whereMateriales } from "@/lib/materiales-filtros";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,11 +19,14 @@ export async function GET(request: Request) {
   // descarga (búsqueda, categoría y existencia).
   const filtros = normalizarFiltrosMateriales(Object.fromEntries(new URL(request.url).searchParams));
 
-  const materiales = await prisma.material.findMany({
-    where: whereMateriales(filtros),
-    include: { proveedor: { select: { nombre: true } } },
-    orderBy: [{ codigo: "asc" }],
-  });
+  const materiales = ordenarMateriales(
+    await prisma.material.findMany({
+      where: whereMateriales(filtros),
+      include: { proveedor: { select: { nombre: true } } },
+      // Sin orderBy: el orden lo manda ordenarMateriales() (por nombre, en
+      // español), para que el Excel salga igual que la pantalla.
+    }),
+  );
 
   const detalleFiltros = describirFiltrosMateriales(filtros);
 

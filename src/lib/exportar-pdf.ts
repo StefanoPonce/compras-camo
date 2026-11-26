@@ -31,12 +31,32 @@ export type ListadoPdf = {
   titulo: string;
   /** Línea bajo el título: de qué se trata el listado y cuándo se generó. */
   subtitulo: string;
+  /** Nombre de la primera tabla cuando es distinto del título del documento:
+   *  el título va arriba (el reporte) y el de la tabla, debajo. Sin este
+   *  campo, el título cumple las dos cosas (listados de una sola tabla). */
+  tituloPrimeraTabla?: string;
   columnas: ColumnaPdf[];
   filas: ValorPdf[][];
   /** Se le pasa la fila, la columna y el valor ya convertido a texto. */
   celda?: (fila: number, columna: number, valor: string) => EstiloPdf | undefined;
+  /** Línea que cierra la tabla (el total), dibujada justo debajo de ella. */
+  nota?: string;
   /** Pie de página (el total, por ejemplo). */
   pie?: string;
+  /** Tablas que siguen a la primera, cada una con su título: los reportes
+   *  tienen dos (por material y por categoría, por estado y por proveedor) y
+   *  van en el mismo PDF, una debajo de la otra. */
+  secciones?: SeccionPdf[];
+};
+
+/** Una tabla más dentro del mismo PDF. Mismos campos que la primera, pero con
+ *  su propio título y su propia línea de total (`nota`). */
+export type SeccionPdf = {
+  titulo: string;
+  columnas: ColumnaPdf[];
+  filas: ValorPdf[][];
+  celda?: (fila: number, columna: number, valor: string) => EstiloPdf | undefined;
+  nota?: string;
 };
 
 /* Colores de la interfaz (tailwind.config.ts). */
@@ -61,7 +81,7 @@ function color(hex: string) {
  * signos tipográficos. Lo que no entre se sustituye para que la generación no
  * falle a mitad de una descarga.
  */
-function seguro(texto: string): string {
+export function seguro(texto: string): string {
   const mapa: Record<string, string> = {
     "\u2018": "'",
     "\u2019": "'",
@@ -98,7 +118,7 @@ async function cargarBanner(pdf: PDFDocument): Promise<{ imagen: PDFImage; propo
 }
 
 /** Parte un texto en renglones que caben en el ancho dado. */
-function partir(texto: string, ancho: number, fuente: PDFFont, tamano: number): string[] {
+export function partir(texto: string, ancho: number, fuente: PDFFont, tamano: number): string[] {
   const salida: string[] = [];
 
   function trocear(palabra: string): string[] {
@@ -170,40 +190,70 @@ export async function crearListadoPdf(datos: ListadoPdf): Promise<Uint8Array> {
   const ALTO_CABECERA_TABLA = 19;
   const ALTO_PIE = 30; // hueco reservado abajo para el pie con el número de página
 
-  const pesoTotal = datos.columnas.reduce((s, c) => s + c.peso, 0) || 1;
-  const anchos = datos.columnas.map((c) => (ANCHO_UTIL * c.peso) / pesoTotal);
+  /** Anchos de cada columna: se reparten el ancho de la hoja en proporción a su peso. */
+  function anchosDe(columnas: ColumnaPdf[]) {
+    const total = columnas.reduce((s, c) => s + c.peso, 0) || 1;
+    return columnas.map((c) => (ANCHO_UTIL * c.peso) / total);
+  }
 
-  /** Título del documento arriba; en las páginas siguientes, solo "continuación". */
-  function cabeceraDocumento(p: PDFPage, continuacion: boolean): number {
-    const titulo = continuacion ? `${datos.titulo} (continuación)` : datos.titulo;
-    const tamanoTitulo = continuacion ? 11 : 15;
-    let y = ALTO - MARGEN;
+  /** Tablas del documento: la primera —con el título y el subtítulo del
+   *  listado— y, cuando las hay, las secciones que le siguen. */
+  const tablas: SeccionPdf[] = [
+    {
+      titulo: datos.tituloPrimeraTabla ?? datos.titulo,
+      columnas: datos.columnas,
+      filas: datos.filas,
+      celda: datos.celda,
+      nota: datos.nota,
+    },
+    ...(datos.secciones || []),
+  ];
 
-    // La primera página abre con el banner de CAMO a todo el ancho útil de
-    // la hoja (el mismo encabezado que sale al imprimir). Las páginas de
-    // continuación no lo repiten: se ahorraría media hoja en cada página.
-    if (!continuacion && banner) {
+  let pagina = pdf.addPage([ANCHO, ALTO]);
+  let y = ALTO - MARGEN;
+  /** El banner de CAMO se pega una sola vez: en la primera página. */
+  let bannerColocado = false;
+
+  /** Encabezado de la página: banner (solo la primera vez), título y línea
+   *  verde. En las páginas siguientes el título sale como "continuación". */
+  function encabezado(p: PDFPage, desde: number, tabla: SeccionPdf, continuacion: boolean, principal: boolean): number {
+    let arriba = desde;
+
+    if (!bannerColocado && banner) {
+      bannerColocado = true;
       const altoBanner = banner.proporcion * ANCHO_UTIL;
-      p.drawImage(banner.imagen, { x: MARGEN, y: y - altoBanner, width: ANCHO_UTIL, height: altoBanner });
-      y -= altoBanner + 16;
+      p.drawImage(banner.imagen, { x: MARGEN, y: arriba - altoBanner, width: ANCHO_UTIL, height: altoBanner });
+      arriba -= altoBanner + 16;
     }
 
-    y -= tamanoTitulo;
-    p.drawText(seguro(titulo), { x: MARGEN, y, size: tamanoTitulo, font: negrita, color: VERDE });
-    if (!continuacion) {
-      y -= 15;
-      p.drawText(seguro(datos.subtitulo), { x: MARGEN, y, size: 9.5, font: normal, color: TINTA2 });
+    if (principal && !continuacion) {
+      // Título del documento y, debajo, de qué se trata y con qué filtros.
+      arriba -= 15;
+      p.drawText(seguro(datos.titulo), { x: MARGEN, y: arriba, size: 15, font: negrita, color: VERDE });
+      arriba -= 15;
+      p.drawText(seguro(datos.subtitulo), { x: MARGEN, y: arriba, size: 9.5, font: normal, color: TINTA2 });
+      // Si el nombre de la primera tabla es distinto del título, va aparte.
+      if (datos.tituloPrimeraTabla) {
+        arriba -= 25;
+        p.drawText(seguro(tabla.titulo), { x: MARGEN, y: arriba, size: 13, font: negrita, color: VERDE });
+      }
+    } else {
+      const titulo = continuacion ? `${tabla.titulo} (continuación)` : tabla.titulo;
+      const tamanoTitulo = continuacion ? 11 : 13;
+      arriba -= tamanoTitulo;
+      p.drawText(seguro(titulo), { x: MARGEN, y: arriba, size: tamanoTitulo, font: negrita, color: VERDE });
     }
-    y -= 9;
-    p.drawLine({ start: { x: MARGEN, y }, end: { x: ANCHO - MARGEN, y }, thickness: 1.2, color: VERDE });
-    return y - 8;
+
+    arriba -= 9;
+    p.drawLine({ start: { x: MARGEN, y: arriba }, end: { x: ANCHO - MARGEN, y: arriba }, thickness: 1.2, color: VERDE });
+    return arriba - 8;
   }
 
   /** Encabezado verde de la tabla. Devuelve el y en el que empiezan las filas. */
-  function cabeceraTabla(p: PDFPage, y: number): number {
-    p.drawRectangle({ x: MARGEN, y: y - ALTO_CABECERA_TABLA, width: ANCHO_UTIL, height: ALTO_CABECERA_TABLA, color: VERDE });
+  function cabeceraTabla(p: PDFPage, desde: number, columnas: ColumnaPdf[], anchos: number[]): number {
+    p.drawRectangle({ x: MARGEN, y: desde - ALTO_CABECERA_TABLA, width: ANCHO_UTIL, height: ALTO_CABECERA_TABLA, color: VERDE });
     let x = MARGEN;
-    datos.columnas.forEach((col, i) => {
+    columnas.forEach((col, i) => {
       const alineacion = col.alinear || "izq";
       const lineas = partir(col.titulo, anchos[i] - PAD_X * 2, negrita, 8.2);
       lineas.slice(0, 2).forEach((linea, li) => {
@@ -211,74 +261,100 @@ export async function crearListadoPdf(datos: ListadoPdf): Promise<Uint8Array> {
         let tx = x + PAD_X;
         if (alineacion === "der") tx = x + anchos[i] - PAD_X - anchoTexto;
         if (alineacion === "centro") tx = x + (anchos[i] - anchoTexto) / 2;
-        p.drawText(linea, { x: tx, y: y - 13 - li * 9.5, size: 8.2, font: negrita, color: rgb(1, 1, 1) });
+        p.drawText(linea, { x: tx, y: desde - 13 - li * 9.5, size: 8.2, font: negrita, color: rgb(1, 1, 1) });
       });
       x += anchos[i];
     });
-    return y - ALTO_CABECERA_TABLA;
+    return desde - ALTO_CABECERA_TABLA;
   }
 
-  let pagina = pdf.addPage([ANCHO, ALTO]);
-  let y = cabeceraTabla(pagina, cabeceraDocumento(pagina, false));
+  // Lo que necesita una sección que arranca en la página actual: su título, la
+  // cabecera verde de la tabla y un par de filas. Si no cabe, se abre página.
+  const ESPACIO_SECCION = 75;
 
-  datos.filas.forEach((fila, indiceFila) => {
-    const textos = fila.map((v) => seguro(String(v ?? "")));
-    const celdas = textos.map((texto, i) => partir(texto, anchos[i] - PAD_X * 2, normal, TAM));
-    const renglones = celdas.reduce((max, lineas) => Math.max(max, lineas.length), 1);
-    const altoFila = renglones * RENGLON + PAD_Y * 2;
+  tablas.forEach((tabla, indice) => {
+    const principal = indice === 0;
+    const columnas = tabla.columnas;
+    const anchos = anchosDe(columnas);
 
-    // Si la fila no cabe en el hueco que falta, se abre página nueva y se
-    // repite el encabezado de la tabla.
-    if (y - altoFila < MARGEN + ALTO_PIE) {
+    if (principal) {
+      // La primera tabla ya tiene su página abierta.
+      y = encabezado(pagina, y, tabla, false, true);
+    } else if (y - ESPACIO_SECCION < MARGEN + ALTO_PIE) {
       pagina = pdf.addPage([ANCHO, ALTO]);
-      y = cabeceraTabla(pagina, cabeceraDocumento(pagina, true));
+      y = encabezado(pagina, ALTO - MARGEN, tabla, false, false);
+    } else {
+      y = encabezado(pagina, y, tabla, false, false);
     }
+    y = cabeceraTabla(pagina, y, columnas, anchos);
 
-    const arriba = y;
-    const abajo = y - altoFila;
+    tabla.filas.forEach((fila, indiceFila) => {
+      const textos = fila.map((v) => seguro(String(v ?? "")));
+      const celdas = textos.map((texto, i) => partir(texto, anchos[i] - PAD_X * 2, normal, TAM));
+      const renglones = celdas.reduce((max, lineas) => Math.max(max, lineas.length), 1);
+      const altoFila = renglones * RENGLON + PAD_Y * 2;
 
-    if (indiceFila % 2 === 1) {
-      pagina.drawRectangle({ x: MARGEN, y: abajo, width: ANCHO_UTIL, height: altoFila, color: SUPERFICIE2 });
-    }
-
-    let x = MARGEN;
-    celdas.forEach((lineas, i) => {
-      const estilo = datos.celda?.(indiceFila, i, textos[i]);
-      if (estilo?.fondo) {
-        pagina.drawRectangle({ x, y: abajo, width: anchos[i], height: altoFila, color: color(estilo.fondo) });
+      // Si la fila no cabe en el hueco que falta, se abre página nueva y se
+      // repite el encabezado de la tabla.
+      if (y - altoFila < MARGEN + ALTO_PIE) {
+        pagina = pdf.addPage([ANCHO, ALTO]);
+        y = cabeceraTabla(pagina, encabezado(pagina, ALTO - MARGEN, tabla, true, principal), columnas, anchos);
       }
-      const fuente = estilo?.negrita ? negrita : normal;
-      const tono = estilo?.texto ? color(estilo.texto) : TINTA;
-      const alineacion = datos.columnas[i].alinear || "izq";
-      lineas.forEach((linea, li) => {
-        const anchoTexto = fuente.widthOfTextAtSize(linea, TAM);
-        let tx = x + PAD_X;
-        if (alineacion === "der") tx = x + anchos[i] - PAD_X - anchoTexto;
-        if (alineacion === "centro") tx = x + (anchos[i] - anchoTexto) / 2;
-        pagina.drawText(linea, {
-          x: tx,
-          y: arriba - PAD_Y - TAM - li * RENGLON,
-          size: TAM,
-          font: fuente,
-          color: tono,
+
+      const arriba = y;
+      const abajo = y - altoFila;
+
+      if (indiceFila % 2 === 1) {
+        pagina.drawRectangle({ x: MARGEN, y: abajo, width: ANCHO_UTIL, height: altoFila, color: SUPERFICIE2 });
+      }
+
+      let x = MARGEN;
+      celdas.forEach((lineas, i) => {
+        const estilo = tabla.celda?.(indiceFila, i, textos[i]);
+        if (estilo?.fondo) {
+          pagina.drawRectangle({ x, y: abajo, width: anchos[i], height: altoFila, color: color(estilo.fondo) });
+        }
+        const fuente = estilo?.negrita ? negrita : normal;
+        const tono = estilo?.texto ? color(estilo.texto) : TINTA;
+        const alineacion = columnas[i].alinear || "izq";
+        lineas.forEach((linea, li) => {
+          const anchoTexto = fuente.widthOfTextAtSize(linea, TAM);
+          let tx = x + PAD_X;
+          if (alineacion === "der") tx = x + anchos[i] - PAD_X - anchoTexto;
+          if (alineacion === "centro") tx = x + (anchos[i] - anchoTexto) / 2;
+          pagina.drawText(linea, {
+            x: tx,
+            y: arriba - PAD_Y - TAM - li * RENGLON,
+            size: TAM,
+            font: fuente,
+            color: tono,
+          });
         });
+        x += anchos[i];
       });
-      x += anchos[i];
+
+      pagina.drawLine({ start: { x: MARGEN, y: abajo }, end: { x: ANCHO - MARGEN, y: abajo }, thickness: 0.5, color: BORDE });
+      y = abajo;
     });
 
-    pagina.drawLine({ start: { x: MARGEN, y: abajo }, end: { x: ANCHO - MARGEN, y: abajo }, thickness: 0.5, color: BORDE });
-    y = abajo;
+    if (!tabla.filas.length) {
+      pagina.drawText("No hay registros para mostrar.", {
+        x: MARGEN,
+        y: y - 14,
+        size: 10,
+        font: normal,
+        color: TINTA2,
+      });
+      y -= 26;
+    }
+
+    // El total de la tabla, justo debajo de su última fila.
+    if (tabla.nota) {
+      y -= 15;
+      pagina.drawText(seguro(tabla.nota), { x: MARGEN, y, size: 9, font: negrita, color: TINTA2 });
+      y -= 10;
+    }
   });
-
-  if (!datos.filas.length) {
-    pagina.drawText("No hay registros para mostrar.", {
-      x: MARGEN,
-      y: y - 14,
-      size: 10,
-      font: normal,
-      color: TINTA2,
-    });
-  }
 
   // Pie de todas las páginas: total a la izquierda y número de página a la derecha.
   const paginas = pdf.getPages();

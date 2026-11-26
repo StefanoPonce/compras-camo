@@ -39,6 +39,8 @@ export default async function NuevaOrden() {
         // La dependencia sale de la gerencia asignada a la cuenta: quien tiene
         // área no la puede cambiar en el formulario.
         dependenciaFija={sesion.user.area}
+        // En una requisición nueva, "Área de" es obligatoria.
+        exigirArea
       />
     </>
   );

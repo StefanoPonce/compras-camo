@@ -113,10 +113,15 @@ body {
     overflow: visible !important;
   }
 
+  /* El grupo NO se protege entero: si la tabla no cabe en lo que queda de la
+     hoja, empieza en el mismo renglón y sigue en la siguiente. Antes el
+     `break-inside: avoid` mandaba toda la tarjeta a la página siguiente y
+     dejaba el resto de la hoja en blanco. Las filas sí se protegen (cada una
+     no se parte a la mitad) y el encabezado de la tabla se repite. */
   .consolidacion-grupo {
     margin-bottom: 8px !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: auto;
+    page-break-inside: auto;
   }
 
   .consolidacion-grupo table {
@@ -127,6 +132,13 @@ body {
 
   .consolidacion-grupo thead {
     display: table-header-group;
+  }
+
+  /* El nombre del proveedor no debe quedar solo al pie de una hoja: se queda
+     pegado a la primera fila de su tabla. */
+  .consolidacion-grupo > div:first-child {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .consolidacion-grupo tr {

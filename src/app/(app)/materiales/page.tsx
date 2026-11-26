@@ -11,7 +11,7 @@ import BotonExportarExcel from "../boton-exportar-excel";
 import BotonExportarPdf from "../boton-exportar-pdf";
 import BotonPdf from "../boton-pdf";
 import EncabezadoImpresion from "../encabezado-impresion";
-import { describirFiltrosMateriales, normalizarFiltrosMateriales, paramsMateriales, whereMateriales } from "@/lib/materiales-filtros";
+import { describirFiltrosMateriales, normalizarFiltrosMateriales, ordenarMateriales, paramsMateriales, whereMateriales } from "@/lib/materiales-filtros";
 import Link from "next/link";
 
 export default async function Materiales({
@@ -43,11 +43,14 @@ export default async function Materiales({
     prisma.material.findMany({
       where: whereMateriales(filtros),
       include: { proveedor: true },
-      orderBy: { codigo: "asc" },
+      // Sin orderBy: el orden lo manda ordenarMateriales(), que ordena por
+      // nombre en español. Ordenar acá dejaría la Á después de la Z si la
+      // colación de la base no es la de español.
     }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.material.findMany({ select: { categoria: true }, distinct: ["categoria"], orderBy: { categoria: "asc" } }),
   ]);
+  const listado = ordenarMateriales(materiales);
 
   // Lo que va impreso arriba de la tabla, para que el PDF diga con qué filtros
   // se sacó el listado.
@@ -59,7 +62,7 @@ export default async function Materiales({
     <>
       <EncabezadoImpresion
         titulo="Listado de materiales"
-        descripcion={`${materiales.length} material(es) del catálogo`}
+        descripcion={`${listado.length} material(es) del catálogo`}
         filtros={filtrosImpresion}
         usuario={sesion.user.name || sesion.user.usuario}
       />
@@ -99,7 +102,7 @@ export default async function Materiales({
         </div>
       )}
 
-      {materiales.length ? (
+      {listado.length ? (
         <div className="tarjeta overflow-x-auto">
           <table className="w-full tabla tabla-listado table-fixed" style={{ minWidth: 990 }}>
             <colgroup>
@@ -121,7 +124,7 @@ export default async function Materiales({
               </tr>
             </thead>
             <tbody>
-              {materiales.map((m) => {
+              {listado.map((m) => {
                 const bajo = m.existencia <= m.minimo;
                 return (
                   <tr key={m.id}>

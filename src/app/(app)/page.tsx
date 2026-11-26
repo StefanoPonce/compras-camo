@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { puede, puedeVerModulo, inventarioPropio } from "@/lib/permisos";
 import { materialesSolicitadosPor, filtroMaterialesPropios } from "@/lib/materiales-solicitados";
 import { textoDependencia } from "@/lib/dependencias";
+import { ordenarMateriales } from "@/lib/materiales-filtros";
 import { alcanceRequisiciones, areaDe, veTodasLasAreas } from "@/lib/alcance-area";
 import { CLASE_ESTADO, estadoVisibleDe } from "@/lib/estado-gestion";
 
@@ -57,7 +58,12 @@ export default async function Panel() {
     prisma.material.findMany({
       where: { activo: true, ...filtroPropios },
       include: { proveedor: true },
-    }).then((ms) => ms.filter((m) => m.existencia <= m.minimo)),
+    }).then((ms) =>
+      // Orden alfabético por nombre, con el MISMO criterio que /materiales y
+      // sus exportaciones (ver ordenarMateriales): un solo lugar decide cómo
+      // se ordena el catálogo en toda la app.
+      ordenarMateriales(ms.filter((m) => m.existencia <= m.minimo)),
+    ),
     prisma.ordenCompra.findMany({
       where: {
         ...alcance,
