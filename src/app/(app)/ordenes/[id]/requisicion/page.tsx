@@ -158,9 +158,12 @@ export default async function Requisicion({ params }: { params: { id: string } }
           confirmó que recibió TODO, se muestra el nombre del solicitante y la fecha
           del último material que confirmó. De lo contrario se oculta. */}
           {(() => {
-            const renglones = o.items.map((it) => ({
-              recibidoSolicitante: it.recibidoSolicitante,
-              recibidoSolicitanteEn: it.recibidoSolicitanteEn ? new Date(it.recibidoSolicitanteEn) : null,
+           const renglones = o.items.map((it) => ({
+  recibidoSolicitante: it.recibidoSolicitante,
+  recibidoSolicitanteEn: it.recibidoSolicitanteEn
+    ? new Date(it.recibidoSolicitanteEn)
+    : null,
+  estadoGestion: it.estadoGestion,
             }));
             const { nombre, fecha: fechaEntrega } = reciboDeRequisicion(
               {
