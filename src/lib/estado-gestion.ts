@@ -373,7 +373,7 @@ export function reciboDeRequisicion(
     fechaRecepcion?: Date | null;
     solicitante: { nombre: string };
   },
-  renglones: Iterable<RenglonReciboFecha>,
+  renglones: RenglonReciboFecha[],
 ): { nombre: string | null; fecha: Date | null } {
   const lista = [...renglones];
   const escribioSubAdmin = (orden.recibidoPorTxt || "").trim().length > 0;
