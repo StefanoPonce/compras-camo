@@ -59,6 +59,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
   // Construimos el recuadro "Recibido por" con la misma regla que la página.
   const renglones = o.items.map((it) => ({
+    estadoGestion: it.estadoGestion,
     recibidoSolicitante: it.recibidoSolicitante,
     recibidoSolicitanteEn: it.recibidoSolicitanteEn ? new Date(it.recibidoSolicitanteEn) : null,
   }));
