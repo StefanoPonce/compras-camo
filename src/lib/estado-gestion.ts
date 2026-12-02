@@ -205,6 +205,48 @@ export function cantidadesDeRequisicion(
   return total;
 }
 
+/**
+ * Unidades de UNA fila (o de una requisición entera) que todavía no se
+ * resolvieron: ni las tomó Gestión ni las compró Compras.
+ *
+ * Sale de las tres bolsas del ciclo que NO están terminadas. "Sin aprobar"
+ * cuenta porque es material de una requisición que todavía ni arrancó.
+ */
+export function pendientesDe(c: CantidadesCiclo): number {
+  return c.SinAprobar + c.EnGestion + c.EnCompra;
+}
+
+/**
+ * ¿La fila ya quedó completa? Todo lo que se pidió está gestionado o comprado,
+ * así que en Gestión y en Compras no queda nada más que hacer.
+ *
+ * Es la regla con la que un material desaparece de la vista de los dos
+ * módulos (soloPendientes, en src/lib/consolidacion.ts): se sigue guardando en
+ * la base y Compras lo puede seguir consultando desde el filtro "Entregados" o
+ * "Todos", pero la lista de trabajo ya no lo muestra.
+ */
+export function estaResuelta(c: CantidadesCiclo): boolean {
+  return pendientesDe(c) <= 0;
+}
+
+/**
+ * El MISMO desglose, pero vaciado de lo que ya se resolvió: solo quedan las
+ * unidades sin gestionar ni comprar.
+ *
+ * Es lo que dibuja la columna de Compras cuando la lista está en "Pendientes de
+ * compra": la cifra grande es lo que falta y el desglose de abajo suma lo
+ * mismo, así que nunca se contradicen con lo que hay que comprar.
+ */
+export function pendientesDeCiclo(c: CantidadesCiclo): CantidadesCiclo {
+  return {
+    SinAprobar: c.SinAprobar,
+    EnGestion: c.EnGestion,
+    Gestionado: 0,
+    EnCompra: c.EnCompra,
+    Entregado: 0,
+  };
+}
+
 /** ¿Esta requisición ya fue autorizada? Es la puerta del ciclo de compra:
  *  los estados que se calculan al pintar ("Pendiente a recibir", "Recibido")
  *  salen de una aprobada, así que también pasan. */
@@ -299,6 +341,59 @@ export function estadoVisibleDe(estado: EstadoOrden, renglones: Iterable<Renglon
   if (lista.every((r) => r.recibidoSolicitante)) return "Recibido";
   if (lista.some((r) => r.estadoGestion !== "Pendiente")) return "Pendiente a recibir";
   return estado;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Recibido por: quién y cuándo en la hoja impresa.
+ * ------------------------------------------------------------------ */
+
+/** Lo mínimo que la hoja impresa necesita para firmar el recuadro. */
+export type RenglonReciboFecha = RenglonRecibo & { recibidoSolicitanteEn?: Date | null };
+
+/**
+ * Quién recibió la requisición y cuándo, para el recuadro "Recibido por" de
+ * la hoja (página de la requisición y su PDF).
+ *
+ * Hay DOS formas de recibir material y la hoja debe reflejar la que de verdad
+ * ocurrió:
+ *
+ *   1. El sub administrador registró la entrega (recibirOrden): entonces manda
+ *      lo que escribió, `recibidoPorTxt` y `fechaRecepcion`.
+ *   2. El solicitante fue confirmando uno a uno que le llegó cada material
+ *      (confirmarReciboProducto): nadie escribió un nombre, así que imprime el
+ *      del solicitante de la requisición y, como fecha de entrega, la del
+ *      ÚLTIMO material que confirmó (el momento en que quedó completa).
+ *
+ * Solo se aplica la segunda cuando YA está todo confirmado: a la mitad del
+ * camino sigue habiendo material sin recibir y todavía no hay fecha final.
+ */
+export function reciboDeRequisicion(
+  orden: {
+    recibidoPorTxt?: string | null;
+    fechaRecepcion?: Date | null;
+    solicitante: { nombre: string };
+  },
+  renglones: Iterable<RenglonReciboFecha>,
+): { nombre: string | null; fecha: Date | null } {
+  const lista = [...renglones];
+  const escribioSubAdmin = (orden.recibidoPorTxt || "").trim().length > 0;
+  const todosConfirmados = lista.length > 0 && lista.every((r) => r.recibidoSolicitante);
+
+  // Fecha de la última confirmación del solicitante: la entrega se completó
+  // cuando él marcó el último material.
+  const ultimaConfirmacion = lista.reduce<Date | null>((mas, r) => {
+    const en = r.recibidoSolicitanteEn;
+    if (!en) return mas;
+    return !mas || en > mas ? en : mas;
+  }, null);
+
+  if (escribioSubAdmin) {
+    return { nombre: orden.recibidoPorTxt!.trim(), fecha: orden.fechaRecepcion ?? ultimaConfirmacion };
+  }
+  if (todosConfirmados) {
+    return { nombre: orden.solicitante.nombre, fecha: ultimaConfirmacion };
+  }
+  return { nombre: null, fecha: null };
 }
 
 /** Clase de la píldora para cada estado visible (ver .et-* en globals.css). */

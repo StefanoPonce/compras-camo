@@ -254,7 +254,7 @@ export async function crearMaterial(_prev: EstadoForm, datos: FormData): Promise
   }
 
   revalidatePath("/materiales");
-  return { error: null };
+  return { error: null, exito: "Material agregado correctamente" };
 }
 
 export async function editarMaterial(id: number, _prev: EstadoForm, datos: FormData): Promise<EstadoForm> {
@@ -330,27 +330,34 @@ export async function eliminarMaterial(_prev: EstadoForm, datos: FormData): Prom
     detalle: `${material.codigo} — ${material.nombre}`,
   });
   revalidatePath("/materiales");
-  return { error: null };
+  return { error: null, exito: "Material agregado correctamente" };
 }
 
 /** Busca el proveedor de la requisición entre los elegidos en los renglones y,
  *  si ninguno lo trae, entre los proveedores que ya tiene asignados el catálogo.
  *  El proveedor es opcional: si no aparece ninguno se devuelve null y la
  *  requisición se guarda sin él. En la consolidación sale en un grupo aparte. */
-async function resolverProveedorDeItems(
+/**
+ * Retorna el proveedor elegido por el usuario para cada renglón,
+ * o null si ninguno quedó explícitamente asignado (dejará que el
+ * orden use su propio proveedor de cabecera).
+ *
+ * NOTA: El proveedor por renglón vive en `DetalleOrden.proveedorId`,
+ * mientras que `OrdenCompra.proveedorId` es solo para la cabecera.
+ * Esta función ya no fuerza un único proveedor a toda la orden.
+ */
+export async function resolverProveedorDeItems(
   items: { materialId: number; proveedorId: number | null }[],
 ): Promise<number | null> {
-  const elegido = items.find((it) => it.proveedorId);
-  if (elegido?.proveedorId) return elegido.proveedorId;
+  // Primero: si el usuario marcó un proveedor explícito en algún renglón,
+  // respetemos ese choice (el primero que tenga valor).
+  const elegido = items.find((it) => it.proveedorId != null);
+  if (elegido?.proveedorId != null) return elegido.proveedorId;
 
-  const materiales = await prisma.material.findMany({
-    where: { id: { in: items.map((it) => it.materialId) } },
-    select: { id: true, proveedorId: true },
-  });
-  const porId = new Map(materiales.map((m) => [m.id, m]));
-  const conProveedor = items.find((it) => porId.get(it.materialId)?.proveedorId);
-  if (conProveedor) return porId.get(conProveedor.materialId)!.proveedorId!;
-
+  // Segundo: si ninguno marcó un proveedor explícito, regresamos null.
+  // Esto permite que la orden se guarde sin proveedor de cabecera,
+  // y cada renglón conserve su propia elección (o el default del material
+  // si el frontend así lo decide al leer los items).
   return null;
 }
 
@@ -748,7 +755,7 @@ export async function actualizarConteoRenglon(
   campo: "gestionada" | "comprada",
   lineaId: number,
   cantidad: number,
-): Promise<{ error?: string; aplicadas?: number }> {
+): Promise<{ error?: string; aplicadas?: number; materialResuelto?: boolean }> {
   const sesion = await exigirAlgunPermiso(
     campo === "comprada" ? ["compras.editar"] : ["consolidacion.editar", "compras.editar"],
   );
@@ -816,9 +823,26 @@ export async function actualizarConteoRenglon(
   revalidatePath("/ordenes");
   revalidatePath(`/ordenes/${linea.orden.id}`);
 
+  // ¿El material quedó completo en TODAS sus requisiciones aprobadas? Eso es
+  // exactamente lo que decide si su fila sigue en la vista de Gestión y de
+  // Compras (soloPendientes, en src/lib/consolidacion.ts), así que lo calcula
+  // acá, sobre la base ya actualizada, para que la ventana pueda avisarlo en el
+  // momento en que pasa.
+  const renglonesDelMaterial = await prisma.detalleOrden.findMany({
+    where: { materialId: linea.materialId, orden: { estado: "Aprobada" } },
+    select: { cantidad: true, cantidadGestionada: true, cantidadComprada: true },
+  });
+  const materialResuelto =
+    renglonesDelMaterial.length > 0 &&
+    renglonesDelMaterial.every((r) => {
+      const gestionadas = Math.min(Math.max(r.cantidadGestionada || 0, 0), r.cantidad);
+      const compradas = Math.min(Math.max(r.cantidadComprada || 0, 0), r.cantidad - gestionadas);
+      return gestionadas + compradas >= r.cantidad;
+    });
+
   // Lo que quedó guardado, que puede ser menos de lo pedido si se pasó del
   // tope: el cliente avisa en vez de dejar el campo diciendo algo que no quedó.
-  return { aplicadas: nuevas };
+  return { aplicadas: nuevas, materialResuelto };
 }
 
 /** El solicitante confirma, producto por producto, que ya le llegó el material.

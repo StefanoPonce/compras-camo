@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { crearMaterial } from "../actions";
 import { ACEPTA_IMAGENES, comprimirImagen, esImagenValida } from "../imagenes-cliente";
@@ -49,6 +49,15 @@ export default function FormularioCrearMaterial({
   // La imagen viaja comprimida desde el navegador: se guarda en el estado
   // y se pega al FormData justo antes de mandar la acción del servidor.
   const [imagen, setImagen] = useState<File | null>(null);
+  // Referencia al formulario para limpiar los campos después de guardar
+  const formulario = useRef<HTMLFormElement>(null);
+
+  // Después de un éxito, limpiamos el formulario para que el usuario
+  // pueda agregar otro material sin tener que borrar los campos manualmente.
+  useEffect(() => {
+    if (!estado.exito) return;
+    formulario.current?.reset();
+  }, [estado]);
   const [vistaPrevia, setVistaPrevia] = useState<string | null>(null);
   const [avisoImagen, setAvisoImagen] = useState<string | null>(null);
   const inputImagen = useRef<HTMLInputElement>(null);
@@ -90,6 +99,12 @@ export default function FormularioCrearMaterial({
       >
         {estado.error && (
           <div className="sm:col-span-2 bg-rojoclaro text-rojo text-sm px-3 py-2 rounded-lg">{estado.error}</div>
+        )}
+
+        {estado.exito && (
+          <div className="sm:col-span-2 bg-verdeclaro text-verde text-sm px-3 py-2 rounded-lg border border-verde/20">
+            ✓ {estado.exito}
+          </div>
         )}
 
         <Campo name="codigo" etiqueta="Código *" ayuda="Ej. MED-004.">

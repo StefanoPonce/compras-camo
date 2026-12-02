@@ -7,6 +7,7 @@ import { textoPrograma } from "@/lib/programas";
 import { textoDependencia } from "@/lib/dependencias";
 import { veLaRequisicion } from "@/lib/alcance-area";
 import { etiquetaUnidad } from "@/lib/unidades";
+import { reciboDeRequisicion } from "@/lib/estado-gestion";
 import ImagenLogo from "./imagen-logo";
 import BotonExportarPdf from "../../../boton-exportar-pdf";
 import BotonPdf from "../../../boton-pdf";
@@ -152,15 +153,35 @@ export default async function Requisicion({ params }: { params: { id: string } }
               <span className="font-medium">{o.fechaRevision ? fecha(o.fechaRevision) : "—"}</span>
             </p>
           </div>
-          {/* "Recibido por" es el nombre que escribió el sub administrador al
-              registrar la entrega: la persona que tomó el material, que no
-              siempre tiene cuenta en el sistema. Por eso va como texto libre
-              y no se toma de la cuenta que registró el movimiento. */}
-          <div className="col-span-2 p-2.5 text-center">
-            <p>Recibido por:</p>
-            <p className="mt-3">Nombre: <span className="font-medium">{o.recibidoPorTxt || "—"}</span></p>
-            <p className="mt-3">Fecha de entrega: <span className="font-medium">{o.fechaRecepcion ? fecha(o.fechaRecepcion) : "—"}</span></p>
-          </div>
+ {/* El recuadro "Recibido por" usa la nueva regla: si el sub administrador ya
+          escribió quién tomó el material, se muestra eso. Si no, y el solicitante
+          confirmó que recibió TODO, se muestra el nombre del solicitante y la fecha
+          del último material que confirmó. De lo contrario se oculta. */}
+          {(() => {
+            const renglones = o.items.map((it) => ({
+              recibidoSolicitante: it.recibidoSolicitante,
+              recibidoSolicitanteEn: it.recibidoSolicitanteEn ? new Date(it.recibidoSolicitanteEn) : null,
+            }));
+            const { nombre, fecha: fechaEntrega } = reciboDeRequisicion(
+              {
+                recibidoPorTxt: o.recibidoPorTxt,
+                fechaRecepcion: o.fechaRecepcion,
+                solicitante: o.solicitante,
+              },
+              renglones,
+            );
+            return (
+              <div className="col-span-2 p-2.5 text-center">
+                {nombre !== null || fechaEntrega !== null ? (
+                  <>
+                    <p>Recibido por:</p>
+                    <p className="mt-3">Nombre: <span className="font-medium">{nombre || "—"}</span></p>
+                    <p className="mt-3">Fecha de entrega: <span className="font-medium">{fechaEntrega ? fecha(fechaEntrega) : "—"}</span></p>
+                  </>
+                ) : null}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

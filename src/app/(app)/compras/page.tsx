@@ -2,13 +2,14 @@ import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
-import { obtenerConsolidacion, type GrupoConsolidado } from "@/lib/consolidacion";
+import { obtenerConsolidacion, soloPendientes, type GrupoConsolidado } from "@/lib/consolidacion";
 import { puede, puedeVerModulo } from "@/lib/permisos";
 import {
   FILTROS_COMPRAS,
   coincideFiltro,
   estadoDeFila,
   normalizarFiltroEstadoCompras,
+  pendientesDe,
 } from "@/lib/estado-gestion";
 import TablaConsolidacion from "../gestion/tabla-consolidacion";
 import FiltroCategoria from "./filtro-categoria";
@@ -45,19 +46,33 @@ export default async function Compras({
 
   const { grupos } = await obtenerConsolidacion({ filtro: "aprobadas" });
 
+  // Un material 100% gestionado o comprado se va de la vista: en Compras ya no
+  // queda nada que hacer con él. Es la MISMA regla que la de Gestión
+  // (soloPendientes), así que los dos módulos se limpian juntos. Los filtros
+  // "Entregados" y "Todos" sí lo vuelven a traer, para poder consultarlo.
+  const visibles = filtro === "pendiente" ? soloPendientes(grupos) : grupos;
+
   // Categorías que aparecen en la consolidación: son las del filtro de arriba.
-  const categorias = [...new Set(grupos.flatMap((g) => g.items.map((i) => i.material.categoria)))].sort(
+  const categorias = [...new Set(visibles.flatMap((g) => g.items.map((i) => i.material.categoria)))].sort(
     (a, b) => a.localeCompare(b),
   );
 
-  // Se filtran los renglones; las requisiciones del encabezado de cada
-  // proveedor quedan siendo solo las que aportan el material filtrado.
+  // "Pendientes de compra" es el filtro con el que se trabaja: ahí la cifra que
+  // importa es lo que FALTA por comprar. Los otros dos son de consulta y
+  // muestran la cantidad total, igual que en Gestión.
+  const enPendientes = filtro === "pendiente";
+
+  // Se filtran los renglones; las requisiciones del encabezado quedan siendo
+  // solo las que aportan el material filtrado.
   const filtrados: GrupoConsolidado[] = [];
-  for (const grupo of grupos) {
+  for (const grupo of visibles) {
     const items = grupo.items.filter(
       (item) =>
         (!categoria || item.material.categoria === categoria) &&
-        coincideFiltro(estadoDeFila(item.estados), filtro),
+        // Con "Pendientes de compra" el material ya quedó decidido por arriba
+        // (tiene unidades sin resolver, o no está en la lista). Para los otros
+        // dos filtros manda la columna de estado.
+        (enPendientes || coincideFiltro(estadoDeFila(item.estados), filtro)),
     );
     if (!items.length) continue;
 
@@ -75,13 +90,17 @@ export default async function Compras({
       ...grupo,
       items,
       ordenes,
-      unidades: items.reduce((suma, item) => suma + item.cantidad, 0),
+      // En "Pendientes de compra" el total de la fila y el indicador de
+      // arriba cuentan SOLO lo que falta; en los otros dos filtros, lo pedido.
+      unidades: items.reduce(
+        (suma, item) => suma + (enPendientes ? pendientesDe(item.cantidades) : item.cantidad),
+        0,
+      ),
     });
   }
 
   const totalMateriales = filtrados.reduce((suma, grupo) => suma + grupo.items.length, 0);
   const unidades = filtrados.reduce((suma, grupo) => suma + grupo.unidades, 0);
-  const enPendientes = filtro === "pendiente";
   const params = (valor: string) => {
     const p = new URLSearchParams();
     p.set("estado", valor);
@@ -127,15 +146,20 @@ export default async function Compras({
         style={{ gridTemplateColumns: "repeat(auto-fit, minmax(175px,1fr))" }}
       >
         <Indicador valor={totalMateriales} texto={enPendientes ? "Materiales por comprar" : "Materiales en la lista"} />
-        <Indicador valor={numero(unidades)} texto="Unidades" />
+        <Indicador
+          valor={numero(unidades)}
+          texto={enPendientes ? "Unidades por comprar" : "Unidades"}
+        />
       </div>
 
       {filtrados.length ? (
-        <TablaConsolidacion grupos={filtrados} campo="comprada" />
+        <TablaConsolidacion grupos={filtrados} campo="comprada" soloFaltante={enPendientes} />
       ) : (
         <div className="tarjeta p-10 text-center text-tinta2">
           {enPendientes
-            ? "No hay materiales pendientes de compra con este filtro."
+            ? grupos.length
+              ? "No queda material pendiente de compra con este filtro. Los materiales ya gestionados o comprados desaparecen de esta vista."
+              : "No hay requisiciones aprobadas con este filtro."
             : "No hay materiales con este filtro."}
         </div>
       )}

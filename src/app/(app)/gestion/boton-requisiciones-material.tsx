@@ -67,6 +67,7 @@ function desenfocarCampo() {
 export default function BotonRequisicionesMaterial({ material, requisiciones, campo, titulo }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [ocupando, setOcupando] = useState<number | null>(null);
+  const [guardando, setGuardando] = useState(false);
   const boton = useRef<HTMLButtonElement>(null);
   const botonCerrar = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -106,6 +107,33 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
   const topeDe = (req: RequisicionDelMaterial) =>
     campo === "comprada" ? req.cantidad - req.gestionadas : req.cantidad - req.compradas;
 
+  // Estado para rastrear los valores actuales de todos los inputs
+  // para que el botón "Aplicar" pueda guardar todos los cambios de una vez.
+  const [valores, setValores] = useState<Record<number, string>>(() => {
+    const inicial: Record<number, string> = {};
+    requisiciones.forEach((req) => {
+      inicial[req.lineaId] = String(registradasDe(req));
+    });
+    return inicial;
+  });
+
+  const actualizarValor = (lineaId: number, valor: string) => {
+    setValores((prev) => ({ ...prev, [lineaId]: valor }));
+  };
+
+  /** Aviso cuando el material ya no tiene unidades pendientes. Es el momento en
+   *  el que su fila deja de aparecer en la lista de este módulo (soloPendientes,
+   *  en src/lib/consolidacion.ts), así que se dice antes de refrescar, que es
+   *  cuando se va de la pantalla. */
+  function avisoMaterialResuelto() {
+    alert(
+      `✓ Material completo\n\n` +
+        `«${material.nombre}» (${material.codigo}) ya no tiene unidades pendientes: ` +
+        `todas están gestionadas o compradas.\n\n` +
+        `Por eso deja de aparecer en esta vista.`,
+    );
+  }
+
   /** Guarda lo que el encargado puso en el campo de UN solicitante. Va al
    *  salir del campo o al pulsar Enter, para no mandar un valor a medias
    *  mientras escribe. */
@@ -123,9 +151,13 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
         alert(resultado.error);
         return;
       }
-      // El servidor recorta al tope del renglón; si dio menos de lo pedido se
-      // avisa en vez de dejar el campo diciendo algo que no quedó guardado.
-      if (typeof resultado?.aplicadas === "number" && resultado.aplicadas < valor) {
+      if (resultado?.materialResuelto) {
+        // El material ya no tiene nada pendiente: su fila se acaba de ir de la
+        // vista, así que se le avisa al encargado en el momento exacto.
+        avisoMaterialResuelto();
+      } else if (typeof resultado?.aplicadas === "number" && resultado.aplicadas < valor) {
+        // El servidor recorta al tope del renglón; si dio menos de lo pedido se
+        // avisa en vez de dejar el campo diciendo algo que no quedó guardado.
         alert(
           `Solo se pudieron registrar ${resultado.aplicadas} de ${valor} unidad(es) para ${req.solicitante} (${req.folio}).\n\n` +
             `Ya no queda espacio en ese renglón: las demás unidades no se pueden ` +
@@ -140,6 +172,76 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
       // ocupado el suyo.
       setOcupando((actual) => (actual === req.lineaId ? null : actual));
     }
+  }
+
+  /** Guarda TODOS los cambios de una vez al presionar el botón "Aplicar".
+   *  Recorre cada requisición y guarda los valores que hayan cambiado. */
+  async function aplicarTodos() {
+    setGuardando(true);
+    const cambios: Array<{ req: RequisicionDelMaterial; valor: number }> = [];
+
+    // Recopilar todos los cambios pendientes
+    for (const req of requisiciones) {
+      const textoActual = valores[req.lineaId] || "0";
+      const valor = Math.round(Number(textoActual));
+      const registradas = registradasDe(req);
+
+      if (req.bloqueo || !Number.isFinite(valor) || valor === registradas) continue;
+
+      // Validar que no exceda el tope
+      const tope = topeDe(req);
+      if (valor > tope) {
+        alert(
+          `El valor para ${req.solicitante} (${req.folio}) excede el máximo permitido.\n\n` +
+            `Puedes ingresar hasta ${Math.max(tope, 0)} unidades.`,
+        );
+        setGuardando(false);
+        return;
+      }
+
+      cambios.push({ req, valor });
+    }
+
+    // Guardar todos los cambios secuencialmente
+    let errores = 0;
+    // Si el último cambio dejó el material sin unidades pendientes, su fila se
+    // va de la vista: se guarda para avisarlo al terminar.
+    let resuelto = false;
+    for (const { req, valor } of cambios) {
+      setOcupando(req.lineaId);
+      try {
+        const resultado = await actualizarConteoRenglon(campo, req.lineaId, valor);
+        if (resultado?.error) {
+          alert(resultado.error);
+          errores++;
+          continue;
+        }
+        if (typeof resultado?.materialResuelto === "boolean") resuelto = resultado.materialResuelto;
+        if (typeof resultado?.aplicadas === "number" && resultado.aplicadas < valor) {
+          alert(
+            `Solo se pudieron registrar ${resultado.aplicadas} de ${valor} unidad(es) para ${req.solicitante} (${req.folio}).\n\n` +
+              `Ya no queda espacio en ese renglón.`,
+          );
+        }
+      } catch {
+        alert(`No se pudo actualizar "${titulo}" para ${req.solicitante}.`);
+        errores++;
+      } finally {
+        setOcupando(null);
+      }
+    }
+
+    setGuardando(false);
+
+    // El aviso va ANTES del refresh: al refrescar la fila completada desaparece
+    // y la ventana se cierra sola.
+    if (cambios.length === 0) {
+      alert("No hay cambios pendientes por aplicar.");
+    } else if (errores === 0) {
+      if (resuelto) avisoMaterialResuelto();
+      else alert(`✓ Se aplicaron ${cambios.length} cambio(s) correctamente.`);
+    }
+    router.refresh();
   }
 
   // Un renglón siempre nace de una requisición, pero por si acaso no se ofrece
@@ -198,8 +300,16 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
             <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
               <p className="mb-3 text-xs text-tinta2">
                 Indica en <strong className="text-tinta">{titulo}</strong> cuántas unidades de este material se le
-                {campo === "comprada" ? " compraron" : " gestionaron"} a cada solicitante. Lo que dejes en 0 queda
-                pendiente para esa requisición.
+                {campo === "comprada" ? " compraron" : " gestionaron"} a cada solicitante.{" "}
+                {campo === "comprada" ? (
+                  <>Lo que dejes en 0 sigue pendiente de compra.</>
+                ) : (
+                  <>
+                    Lo que dejes en <strong className="text-tinta">0</strong> es lo que{" "}
+                    <strong className="text-tinta">no se pudo gestionar</strong>: queda pendiente y{" "}
+                    <strong className="text-tinta">pasa al módulo Compras</strong>.
+                  </>
+                )}
               </p>
               <table className="w-full tabla" style={{ minWidth: 700 }}>
                 <thead>
@@ -238,12 +348,12 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
                           <div className="flex flex-col items-center gap-0.5">
                             <input
                               type="number"
-                              key={registradas}
-                              defaultValue={registradas}
+                              value={valores[req.lineaId] ?? String(registradas)}
+                              onChange={(evento) => actualizarValor(req.lineaId, evento.target.value)}
                               min={0}
                               max={Math.max(tope, 0)}
                               step={1}
-                              disabled={Boolean(req.bloqueo) || ocupado}
+                              disabled={Boolean(req.bloqueo) || ocupado || guardando}
                               aria-label={`${titulo} para ${req.solicitante} (${req.folio})`}
                               title={
                                 req.bloqueo ??
@@ -267,6 +377,14 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
                               <span className="text-[10px] text-tinta2">{req.gestionadas} ya gestionada(s)</span>
                             ) : campo === "gestionada" && req.compradas > 0 ? (
                               <span className="text-[10px] text-tinta2">{req.compradas} ya comprada(s)</span>
+                            ) : campo === "gestionada" &&
+                              Number(valores[req.lineaId] ?? registradas) === 0 ? (
+                              // 0 = no se pudo gestionar: ahí queda dicho en la
+                              // propia fila a dónde va esa unidad (el mismo
+                              // morado de la píldora "En proceso de compra").
+                              <span className="text-[10px] text-morado text-center leading-tight">
+                                No gestionado · va a Compras
+                              </span>
                             ) : null}
                           </div>
                         </td>
@@ -280,9 +398,19 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
               </table>
             </div>
 
-            <p className="border-t border-borde px-4 py-2 text-center text-xs text-tinta2">
-              Clic fuera de la ventana o presiona Esc para cerrar
-            </p>
+            <div className="border-t border-borde px-4 py-3 flex items-center justify-between gap-3">
+              <p className="text-xs text-tinta2">
+                Clic fuera de la ventana o presiona Esc para cerrar
+              </p>
+              <button
+                type="button"
+                onClick={aplicarTodos}
+                disabled={guardando || Boolean(ocupando)}
+                className="btn text-sm"
+              >
+                {guardando ? "Aplicando…" : "Aplicar"}
+              </button>
+            </div>
           </div>
         </div>
       )}

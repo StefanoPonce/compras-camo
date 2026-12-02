@@ -6,6 +6,7 @@ import { puedeVerModulo } from "@/lib/permisos";
 import { textoDependencia } from "@/lib/dependencias";
 import { textoPrograma } from "@/lib/programas";
 import { etiquetaUnidad } from "@/lib/unidades";
+import { reciboDeRequisicion } from "@/lib/estado-gestion";
 import { crearRequisicionPdf, type DatosRequisicionPdf } from "@/lib/pdf-requisicion";
 
 export const runtime = "nodejs";
@@ -56,6 +57,20 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
   const esRechazada = o.estado === "Rechazada";
 
+  // Construimos el recuadro "Recibido por" con la misma regla que la página.
+  const renglones = o.items.map((it) => ({
+    recibidoSolicitante: it.recibidoSolicitante,
+    recibidoSolicitanteEn: it.recibidoSolicitanteEn ? new Date(it.recibidoSolicitanteEn) : null,
+  }));
+  const { nombre: nombreRecibio, fecha: fechaEntrega } = reciboDeRequisicion(
+    {
+      recibidoPorTxt: o.recibidoPorTxt,
+      fechaRecepcion: o.fechaRecepcion,
+      solicitante: o.solicitante,
+    },
+    renglones,
+  );
+
   const datos: DatosRequisicionPdf = {
     folio: o.folio,
     fecha: fecha(o.fecha),
@@ -72,8 +87,8 @@ export async function GET(request: Request, { params }: { params: { id: string }
       fecha: o.fechaRevision ? fecha(o.fechaRevision) : "—",
     },
     recibidoPor: {
-      nombre: o.recibidoPorTxt || "—",
-      fecha: o.fechaRecepcion ? fecha(o.fechaRecepcion) : "—",
+      nombre: nombreRecibio || "—",
+      fecha: fechaEntrega ? fecha(fechaEntrega) : "—",
     },
     items: o.items.map((it) => ({
       descripcion: it.material.nombre,

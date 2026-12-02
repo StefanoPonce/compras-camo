@@ -4,6 +4,7 @@ import {
   FILTROS_CONSOLIDACION,
   normalizarFiltroConsolidacion,
   obtenerConsolidacion,
+  soloPendientes,
   unidadesDe,
 } from "@/lib/consolidacion";
 import { crearListadoPdf } from "@/lib/exportar-pdf";
@@ -29,10 +30,21 @@ export async function GET(request: Request) {
   const filtro = normalizarFiltroConsolidacion(url.searchParams.get("estado") || undefined);
   const q = url.searchParams.get("q") || "";
   const { grupos } = await obtenerConsolidacion({ filtro, q });
+  // Mismo filtro que la pantalla: lo que ya está gestionado o comprado se va
+  // del archivo igual que se va de la vista.
+  const visibles = soloPendientes(grupos);
   const nombreFiltro = FILTROS_CONSOLIDACION.find((opcion) => opcion.valor === filtro)?.etiqueta || "Aprobadas";
 
-  const unidadesGeneral = grupos.reduce((suma, grupo) => suma + grupo.unidades, 0);
+  const unidadesGeneral = visibles.reduce((suma, grupo) => suma + grupo.unidades, 0);
   const busqueda = q.trim();
+
+  // Proveedores distintos que aparecen en toda la consolidación.
+  const proveedoresVistos = new Set<number>();
+  for (const grupo of visibles) {
+    for (const item of grupo.items) {
+      for (const p of item.proveedores) proveedoresVistos.add(p.id);
+    }
+  }
 
   const bytes = await crearListadoPdf({
     titulo: "Consolidación de compras",
@@ -49,12 +61,15 @@ export async function GET(request: Request) {
       { titulo: "Folios de origen", peso: 120 },
       { titulo: "Consolidación", peso: 110, alinear: "centro" },
     ],
-    filas: grupos.flatMap((grupo) =>
+    filas: visibles.flatMap((grupo) =>
       grupo.items.map((item) => {
         const folios = [...item.folios];
+        // Un material puede venir de varios proveedores: se listan todos.
+        const codigos = item.proveedores.map((p) => p.codigo).filter(Boolean).join(", ");
+        const nombres = item.proveedores.map((p) => p.nombre).join(", ") || "Sin proveedor";
         return [
-          grupo.proveedor?.codigo ?? "",
-          grupo.proveedor?.nombre ?? "Sin proveedor",
+          codigos,
+          nombres,
           item.material.codigo,
           item.material.nombre,
           unidadesDe(item.unidades),
@@ -71,7 +86,7 @@ export async function GET(request: Request) {
       return { fondo: "#F6E6DC", texto: "#8A6114", negrita: true };
     },
     nota: `Unidades consolidadas: ${unidadesGeneral}`,
-    pie: `Generado por ${sesion.user.name || sesion.user.usuario} · ${grupos.length} proveedor(es)`,
+    pie: `Generado por ${sesion.user.name || sesion.user.usuario} · ${proveedoresVistos.size} proveedor(es)`,
   });
 
   const fecha = new Date().toISOString().slice(0, 10);

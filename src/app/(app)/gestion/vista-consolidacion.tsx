@@ -6,6 +6,7 @@ import {
   FILTROS_CONSOLIDACION,
   normalizarFiltroConsolidacion,
   obtenerConsolidacion,
+  soloPendientes,
 } from "@/lib/consolidacion";
 import { puede, puedeVerModulo } from "@/lib/permisos";
 import BotonExportarExcel from "../boton-exportar-excel";
@@ -41,9 +42,19 @@ export default async function VistaConsolidacion({
 
   const filtro = normalizarFiltroConsolidacion(searchParams.estado);
   const q = searchParams.q || "";
-  const { ordenes, grupos } = await obtenerConsolidacion({ filtro, q });
+  const { grupos } = await obtenerConsolidacion({ filtro, q });
 
-  const unidadesGeneral = grupos.reduce((suma, grupo) => suma + grupo.unidades, 0);
+  // Los materiales que ya quedaron 100% gestionados o comprados se van de la
+  // vista: no queda nada que anotar en ellos. Es la regla que comparten los dos
+  // módulos (soloPendientes), así que Gestión y Compras dicen lo mismo.
+  const visibles = soloPendientes(grupos);
+  // …y las requisiciones del encabezado quedan siendo solo las que todavía
+  // aportan material visible.
+  const ordenesVisibles = [
+    ...new Map(visibles.flatMap((grupo) => grupo.ordenes).map((orden) => [orden.id, orden])).values(),
+  ];
+
+  const unidadesGeneral = visibles.reduce((suma, grupo) => suma + grupo.unidades, 0);
   const nombreFiltro = FILTROS_CONSOLIDACION.find((opcion) => opcion.valor === filtro)?.etiqueta || "Aprobadas";
   const exportarParams = new URLSearchParams({ estado: filtro });
   if (q.trim()) exportarParams.set("q", q.trim());
@@ -67,12 +78,14 @@ export default async function VistaConsolidacion({
           <div className="text-xs font-semibold uppercase tracking-wide text-verde mb-1">Módulo de gestión</div>
           <h2 className="text-xl font-sora font-semibold">Consolidación de compras</h2>
           <p className="text-tinta2 text-sm mt-1 max-w-[68ch]">
-            Reúne las requisiciones aprobadas por proveedor para revisar y preparar una compra consolidada. La columna{" "}
-            <strong className="text-tinta">Cantidad consolidada</strong> muestra cuánto se pidió de cada material y en
-            qué estado está. Para anotar cuántas unidades ya se resolvieron, el botón{" "}
-            <strong className="text-tinta">Ver requisiciones</strong> de cada fila abre la lista de quién lo pidió y allí
-            decides cuántas unidades se le gestionaron a cada solicitante: las que dejes sin gestionar pasan al módulo
-            Compras. Esta vista no modifica ni elimina las requisiciones originales.
+            Reúne las requisiciones aprobadas en una sola lista para revisar y preparar una compra consolidada. La
+            columna <strong className="text-tinta">Cantidad consolidada</strong> muestra cuánto se pidió de cada
+            material y en qué estado está; si el mismo material viene de varios proveedores, aparece una sola vez con
+            todos ellos en la columna <strong className="text-tinta">Proveedor</strong>. Para anotar cuántas unidades
+            ya se resolvieron, el botón <strong className="text-tinta">Ver requisiciones</strong> de cada fila abre la
+            lista de quién lo pidió y allí decides cuántas unidades se le gestionaron a cada solicitante: las que
+            dejes sin gestionar pasan al módulo Compras. Esta vista no modifica ni elimina las requisiciones
+            originales.
           </p>
         </div>
         <div className="ml-auto self-center flex gap-2 flex-wrap">
@@ -99,21 +112,36 @@ export default async function VistaConsolidacion({
         className="grid gap-3.5 mb-6 no-imprimir"
         style={{ gridTemplateColumns: "repeat(auto-fit, minmax(175px,1fr))" }}
       >
-        <Indicador valor={ordenes.length} texto="Requisiciones a consolidar" />
+        <Indicador valor={ordenesVisibles.length} texto="Requisiciones a consolidar" />
         <Indicador valor={numero(unidadesGeneral)} texto="Unidades consolidadas" />
       </div>
 
       <div className="tarjeta p-3.5 mb-4 text-sm text-tinta2 no-imprimir">
         <strong className="text-tinta">Cómo se consolida:</strong> se suman las cantidades del mismo material cuando
-        existen en varias requisiciones del mismo proveedor, de modo que en una sola fila ves cuánto pedirle a ese
-        proveedor.
+        existen en varias requisiciones, sin importar el proveedor, de modo que en una sola fila ves cuánto se pidió
+        en total. El proveedor (o proveedores) de cada material se muestra en su propia columna.
       </div>
 
-      {grupos.length ? (
-        <TablaConsolidacion grupos={grupos} campo="gestionada" />
+      {visibles.length ? (
+        <TablaConsolidacion grupos={visibles} campo="gestionada" />
       ) : (
         <div className="tarjeta p-10 text-center text-tinta2">
-          No hay requisiciones {filtro === "aprobadas" ? "aprobadas" : filtro === "pendientes" ? "pendientes" : "pendientes o aprobadas"} para consolidar con este filtro.
+          {grupos.length ? (
+            <>
+              No queda material pendiente de gestionar con este filtro. Los materiales ya gestionados o comprados
+              desaparecen de esta vista.
+            </>
+          ) : (
+            <>
+              No hay requisiciones{" "}
+              {filtro === "aprobadas"
+                ? "aprobadas"
+                : filtro === "pendientes"
+                  ? "pendientes"
+                  : "pendientes o aprobadas"}{" "}
+              para consolidar con este filtro.
+            </>
+          )}
         </div>
       )}
     </>
