@@ -431,21 +431,15 @@ export function esEstadoGestion(valor: unknown): valor is EstadoGestion {
 }
 
 /** Filtros de estado del módulo Compras (parámetro "estado" de la URL). */
-export type FiltroEstadoCompras = "pendiente" | "entregado" | "todos";
+export type FiltroEstadoCompras = "todos";
 
-export const FILTROS_COMPRAS: { valor: FiltroEstadoCompras; etiqueta: string }[] = [
-  { valor: "pendiente", etiqueta: "Pendientes de compra" },
-  { valor: "entregado", etiqueta: "Entregados" },
-  { valor: "todos", etiqueta: "Todos" },
-];
+export const FILTROS_COMPRAS: { valor: FiltroEstadoCompras; etiqueta: string }[] = [];
 
 export function normalizarFiltroEstadoCompras(valor?: string): FiltroEstadoCompras {
-  return valor === "entregado" || valor === "todos" ? valor : "pendiente";
+  return "todos";
 }
 
 /** Estado al que corresponde una fila para cada filtro de Compras. */
 export function coincideFiltro(estado: EstadoGestion, filtro: FiltroEstadoCompras): boolean {
-  if (filtro === "todos") return true;
-  if (filtro === "entregado") return estado === "Entregado";
-  return estado === "Pendiente";
+  return true;
 }
