@@ -393,12 +393,10 @@ export async function crearOrden(_prev: EstadoForm, datos: FormData): Promise<Es
   // El mismo formulario sirve para dejar la requisición a medias y para
   // enviarla. El botón que se apretó lo dice el campo "intento".
   const esBorrador = datos.get("intento") === "borrador";
-  // La dependencia la manda la cuenta del solicitante: si tiene gerencia
-  // asignada, la requisición nace SIEMPRE en esa área y el valor del
-  // formulario se ignora. Solo quien no tiene área (por ejemplo el
-  // administrador) elige en el desplegable.
-  const dependenciaPropia = normalizarDependencia(sesion.user.area);
-  const dependencia = dependenciaPropia || normalizarDependencia(datos.get("dependencia"));
+  // La dependencia viene del desplegable del formulario: el solicitante elige
+  // a qué gerencia va dirigida la requisición (viene preseleccionada con la
+  // de su cuenta).
+  const dependencia = normalizarDependencia(datos.get("dependencia"));
   const area = String(datos.get("area") || "").trim();
   const justificacion = String(datos.get("justificacion") || "").trim();
   const items = leerItems(datos, { borrador: esBorrador });
@@ -487,8 +485,8 @@ export async function editarOrden(id: number, _prev: EstadoForm, datos: FormData
   // Mientras siga siendo borrador se guarda aunque falten datos. Al enviarlo
   // pasa a "Pendiente" y entra a revisión como cualquier requisición nueva.
   const esBorrador = datos.get("intento") === "borrador";
-  const dependenciaPropia = normalizarDependencia(orden.solicitante.area);
-  const dependencia = dependenciaPropia || normalizarDependencia(datos.get("dependencia"));
+  // La dependencia viene del desplegable del formulario.
+  const dependencia = normalizarDependencia(datos.get("dependencia"));
   const area = String(datos.get("area") || "").trim();
   const justificacion = String(datos.get("justificacion") || "").trim();
   const items = leerItems(datos, { borrador: esBorrador });
@@ -610,7 +608,11 @@ export async function resolverOrden(
   comentario: string,
 ): Promise<{ error?: string }> {
   const sesion = await exigirPermiso("ordenes.autorizar");
-  const actual = await prisma.ordenCompra.findUniqueOrThrow({ where: { id } });
+  const actual = await prisma.ordenCompra.findUniqueOrThrow({
+    where: { id },
+    // El área de quien la pidió hace falta para la regla del jefe inmediato.
+    include: { solicitante: { select: { area: true } } },
+  });
 
   const motivoArea = errorDeAutorizacion(sesion.user, actual);
   if (motivoArea) return { error: motivoArea };

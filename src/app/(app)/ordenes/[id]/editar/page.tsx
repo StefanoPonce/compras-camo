@@ -82,10 +82,6 @@ export default async function EditarOrden({ params }: { params: { id: string } }
         accion={editarOrden.bind(null, id)}
         materiales={materiales}
         proveedores={proveedores}
-        // La dependencia la manda la cuenta del SOLICITANTE: si tiene gerencia
-        // asignada, ese campo queda fijo en el formulario (el administrador es
-        // quien la cambia, desde la edición de usuarios).
-        dependenciaFija={o.solicitante.area}
         inicial={{ dependencia: o.dependencia || "", area: o.area || "", lugar: o.lugar || "", justificacion: o.justificacion || "", lineas }}
         cancelarHref={`/ordenes/${id}`}
         // Un borrador todavía no se ha enviado: ese botón lo envía por primera

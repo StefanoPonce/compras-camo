@@ -98,7 +98,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       unidad: etiquetaUnidad(it.unidad || it.material.unidad),
       cantidad: String(it.cantidad),
       programa: it.programa ? textoPrograma(it.programa) : "—",
-      proveedor: it.proveedor?.nombre || o.proveedor?.nombre || "—",
+      proveedor: it.proveedor?.nombre || "—",
     })),
   };
 

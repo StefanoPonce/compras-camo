@@ -297,10 +297,10 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
                     {it.programa ? textoPrograma(it.programa) : <span className="text-xs text-tinta2">sin elegir</span>}
                   </div>
                 </td>
-                {/* Proveedor del renglón; en órdenes viejas, el de la orden. */}
+                {/* Proveedor del renglón; si no tiene, se muestra sin proveedor. */}
                 <td className="max-w-[8rem]">
-                  <div className="line-clamp-2" title={it.proveedor?.nombre || o.proveedor?.nombre || undefined}>
-                    {it.proveedor?.nombre || o.proveedor?.nombre || "—"}
+                  <div className="line-clamp-2" title={it.proveedor?.nombre || undefined}>
+                    {it.proveedor?.nombre || "—"}
                   </div>
                 </td>
                 <td className="[overflow-wrap:anywhere]">

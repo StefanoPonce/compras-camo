@@ -3,7 +3,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { puede, puedeVerModulo, inventarioPropio } from "@/lib/permisos";
-import { materialesSolicitadosPor, filtroMaterialesPropios } from "@/lib/materiales-solicitados";
 import FormularioDescargo from "./formulario-descargo";
 
 function fechaHora(d: Date) {
@@ -24,14 +23,12 @@ export default async function Inventario({ searchParams }: { searchParams: { mat
   // fundación y no le toca.
   const soloPropio = inventarioPropio(sesion.user.rol);
   const uid = Number(sesion.user.id);
-  const propios = soloPropio ? await materialesSolicitadosPor(uid) : null;
-  const filtroPropios = filtroMaterialesPropios(propios);
 
-  // Solo se lista el catálogo que sirve para elegir en el formulario; la
-  // vista de existencias vive en el módulo de Materiales.
+  // El catálogo muestra TODOS los materiales con existencia, sin importar
+  // quién los solicitó. Los materiales sin existencia no aparecen.
   const [materiales, descargos] = await Promise.all([
     prisma.material.findMany({
-      where: { activo: true, ...filtroPropios },
+      where: { activo: true, existencia: { gt: 0 } },
       orderBy: { codigo: "asc" },
     }),
     // Cada quien ve solo SUS descargos: el registro es personal y los demás
@@ -51,7 +48,7 @@ export default async function Inventario({ searchParams }: { searchParams: { mat
           <h2 className="text-xl font-sora font-semibold">Descargo de inventario</h2>
           <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
             {soloPropio
-              ? "Salida de bodega de tus propias requisiciones: solo aparecen los materiales que tú solicitaste (pendientes o ya recibidos)."
+              ? "Salida de bodega: resta la existencia de un material y deja registrado quién lo hizo, cuánto se llevó y para qué."
               : "Salida de productos de bodega: resta la existencia de un material y deja registrado quién lo hizo, cuánto se llevó y para qué."}
           </p>
         </div>
@@ -62,11 +59,7 @@ export default async function Inventario({ searchParams }: { searchParams: { mat
           id: m.id, codigo: m.codigo, nombre: m.nombre, unidad: m.unidad, existencia: m.existencia,
         }))}
         inicial={materialInicial}
-        textoVacio={
-          soloPropio
-            ? "Todavía no tienes materiales: cuando envíes una requisición aparecerán aquí para poder descargarlos."
-            : "No hay materiales en el catálogo todavía."
-        }
+        textoVacio="No hay materiales con existencia en el catálogo."
       />
 
       <h3 className="text-base font-sora font-semibold mb-2.5">Mis descargos</h3>

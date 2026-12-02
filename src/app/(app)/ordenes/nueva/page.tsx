@@ -36,9 +36,17 @@ export default async function NuevaOrden() {
         accion={crearOrden}
         materiales={materiales}
         proveedores={proveedores}
-        // La dependencia sale de la gerencia asignada a la cuenta: quien tiene
-        // área no la puede cambiar en el formulario.
-        dependenciaFija={sesion.user.area}
+        // La dependencia viene preseleccionada con la gerencia de la cuenta:
+        // así la requisición nace en la gerencia de quien la pide y su jefe la
+        // ve, pero el solicitante puede cambiarla en el desplegable si la
+        // requisición va para otra área.
+        inicial={{
+          dependencia: sesion.user.area || "",
+          area: "",
+          lugar: "",
+          justificacion: "",
+          lineas: [],
+        }}
         // En una requisición nueva, "Área de" es obligatoria.
         exigirArea
       />

@@ -113,7 +113,7 @@ export default async function Requisicion({ params }: { params: { id: string } }
                 <td className="border border-tinta px-2 py-1 text-center">{etiquetaUnidad(it.unidad || it.material.unidad)}</td>
                 <td className="border border-tinta px-2 py-1 text-center">{it.cantidad}</td>
                 <td className="border border-tinta px-2 py-1">{it.programa ? textoPrograma(it.programa) : "—"}</td>
-                <td className="border border-tinta px-2 py-1">{it.proveedor?.nombre || o.proveedor?.nombre || "—"}</td>
+                <td className="border border-tinta px-2 py-1">{it.proveedor?.nombre || "—"}</td>
               </tr>
             ))}
             {/* filas vacías para completar la hoja, como en el formato físico */}
