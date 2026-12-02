@@ -2,7 +2,11 @@ import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
-import { obtenerConsolidacion, soloPendientes } from "@/lib/consolidacion";
+import {
+  obtenerConsolidacion,
+  soloPendientes,
+  type GrupoConsolidado,
+} from "@/lib/consolidacion";
 import { puede, puedeVerModulo } from "@/lib/permisos";
 import TablaConsolidacion from "../gestion/tabla-consolidacion";
 import FiltroCategoria from "./filtro-categoria";
