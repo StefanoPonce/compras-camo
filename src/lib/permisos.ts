@@ -7,7 +7,7 @@
 //   Administrador           → acceso total (usuarios, bitácora, reportes,
 //                             proveedores, materiales, órdenes, inventario,
 //                             gestión, compras)
-//   Sub Administrador       → reportes, crear y autorizar órdenes,
+//   Responsable de compras  → reportes, crear y autorizar órdenes,
 //                             alimentar la BD y consultar Gestión y Compras
 //   Jefe inmediato          → crear y autorizar órdenes de SU área, reportes y
 //                             consultar Gestión y Compras
@@ -28,14 +28,23 @@
 // aparece en Compras, donde además se registra la entrega (Entregado).
 //
 // Visibilidad del historial de requisiciones: los roles con "ordenes.verTodas"
-// (administrador, sub administrador, jefe inmediato y responsable de gestión)
+// (administrador, responsable de compras, jefe inmediato y responsable de gestión)
 // ven el historial completo. Cualquier otro usuario ve únicamente las
 // requisiciones que él creó.
 //
-// Los módulos visibles pueden personalizarse por usuario; este archivo define
-// el alcance máximo que el rol permite.
+// Los módulos visibles se personalizan por usuario desde **Usuarios**: el
+// administrador puede dar cualquier módulo del catálogo (los 10) a cualquier
+// rol, sin importar el que tenga. Este archivo define lo que cada rol trae
+// POR DEFECTO; marcar un módulo de más otorga también las acciones de ese
+// módulo (puede()), y desmarcar uno se lo quita.
 
-export type Rol =
+/** Clave del rol en el catálogo (tabla roles). Los 5 del sistema conservan su
+ *  clave de siempre; los roles nuevos reciben una clave generada a partir del
+ *  nombre. El nombre visible se guarda aparte (roles.nombre). */
+export type Rol = string;
+
+/** Claves de los roles que traen su matriz de permisos fija en este archivo. */
+export type RolSistema =
   | "administrador"
   | "sub_administrador"
   | "jefe_inmediato"
@@ -103,7 +112,10 @@ export const MODULOS: { valor: Modulo; etiqueta: string; descripcion: string }[]
 /** Valor guardado cuando el usuario todavía usa los módulos de su rol. */
 export const MODULOS_DEL_ROL = "__rol__" as const;
 
-export const MODULOS_POR_ROL: Record<Rol, Modulo[]> = {
+/** Módulos que cada rol trae POR DEFECTO al crear un usuario. El administrador
+ *  puede luego quitar o agregar cualquiera de los 10 desde Usuarios; esta
+ *  lista solo precarga el panel. */
+export const MODULOS_POR_ROL: Record<string, Modulo[]> = {
   administrador: MODULOS.map((m) => m.valor),
   sub_administrador: ["panel", "ordenes", "proveedores", "materiales", "gestion", "compras", "inventario", "reportes"],
   jefe_inmediato: ["panel", "ordenes", "proveedores", "materiales", "gestion", "compras", "reportes"],
@@ -114,24 +126,34 @@ export const MODULOS_POR_ROL: Record<Rol, Modulo[]> = {
 };
 
 export function modulosDeRol(rol: string | null | undefined): Modulo[] {
-  const lista = MODULOS_POR_ROL[rol as Rol];
+  const lista = MODULOS_POR_ROL[rol ?? ""];
   return lista ? [...lista] : ["panel"];
 }
 
-/** Convierte el valor de la base en una lista segura para la sesión. */
+/** Convierte el valor de la base en una lista segura para la sesión.
+ *
+ *  A diferencia del alcance por rol, aquí se acepta CUALQUIER módulo del
+ *  catálogo: el administrador puede dar acceso total a cualquiera, así que
+ *  solo se filtra contra MODULOS (los 10) y se garantiza el panel. */
 export function normalizarModulos(
   valor: readonly string[] | null | undefined,
   rol: string | null | undefined,
 ): Modulo[] {
-  const disponibles = modulosDeRol(rol);
-
   // Un administrador siempre conserva acceso total para no quedarse fuera
   // del panel que le permite administrar a los demás usuarios.
-  if (rol === "administrador") return disponibles;
-  if (!valor || (valor.length === 1 && valor[0] === MODULOS_DEL_ROL)) return disponibles;
+  if (rol === "administrador") return MODULOS.map((m) => m.valor);
 
-  const elegidos = new Set(valor);
-  return disponibles.filter((modulo) => elegidos.has(modulo));
+  const elegidos = new Set(valor ?? []);
+  // "__rol__" o lista vacía → los módulos por defecto del rol.
+  const porDefecto = !valor || (valor.length === 1 && valor[0] === MODULOS_DEL_ROL);
+  const lista = porDefecto
+    ? modulosDeRol(rol)
+    : MODULOS.map((m) => m.valor).filter((modulo) => elegidos.has(modulo));
+
+  // El panel siempre está; y Usuarios solo lo tiene el administrador (es
+  // donde se reparten los módulos y se administran las cuentas).
+  const finales = lista.filter((modulo) => modulo !== "usuarios" || rol === "administrador");
+  return finales.includes("panel") ? finales : ["panel", ...finales];
 }
 
 export function puedeVerModulo(
@@ -173,7 +195,7 @@ const ADMIN: Permiso[] = [
   "ordenes.crear",
   "ordenes.autorizar",
   // "ordenes.recibir" no va aquí: registrar la entrega es tarea exclusiva
-  // del sub administrador, quien además escribe el nombre de quien recibe.
+  // del responsable de compras, quien además escribe el nombre de quien recibe.
   "ordenes.verTodas",
   "inventario.descargar",
 ];
@@ -181,7 +203,7 @@ const ADMIN: Permiso[] = [
 // Ningún rol trae permiso de edición de requisiciones: corregirla es un
 // derecho de SU solicitante y solo mientras esté en Borrador, Pendiente o
 // Rechazada (ver la cabecera de este archivo).
-export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
+export const PERMISOS_POR_ROL: Record<string, Permiso[]> = {
   administrador: ADMIN,
   sub_administrador: [
     "reportes.ver",
@@ -224,15 +246,48 @@ export const PERMISOS_POR_ROL: Record<Rol, Permiso[]> = {
   responsable_solicitante: [
     "ordenes.crear",
     // Ya no registra la entrega de sus propias requisiciones: eso lo hace
-    // el sub administrador al recibir el material.
+    // el responsable de compras al recibir el material.
     "inventario.descargar",
   ],
 };
 
-/** ¿Tiene ese rol ese permiso? Un rol desconocido no tiene ninguno. */
-export function puede(rol: string | null | undefined, permiso: Permiso): boolean {
-  const lista = PERMISOS_POR_ROL[rol as Rol];
-  return lista ? lista.includes(permiso) : false;
+/** Módulos que el administrador concedió de más, fuera del alcance normal del
+ *  rol. Un módulo así da acceso completo a TODAS las acciones de ese módulo,
+ *  sin importar el rol (es el "full access" del panel de Usuarios). */
+export function modulosExtra(
+  rol: string | null | undefined,
+  valor: readonly string[] | null | undefined,
+): Modulo[] {
+  if (!valor) return [];
+  const propios = new Set(modulosDeRol(rol));
+  return normalizarModulos(valor, rol).filter((modulo) => !propios.has(modulo));
+}
+
+/** ¿Tiene ese usuario ese permiso?
+ *
+ *  - Rol del sistema: manda su matriz de permisos (PERMISOS_POR_ROL). Si el
+ *    administrador le concedió un módulo de más (ver modulosExtra), ese módulo
+ *    también le da todas sus acciones.
+ *  - Rol personalizado (creado en Usuarios → Roles): sus acciones salen de los
+ *    módulos marcados; cada módulo concede todo lo que protege.
+ *
+ *  Un rol sin matriz y sin módulos no tiene ningún permiso. */
+export function puede(
+  rol: string | null | undefined,
+  permiso: Permiso,
+  modulos?: readonly string[] | null,
+): boolean {
+  const lista = PERMISOS_POR_ROL[rol ?? ""];
+  if (lista?.includes(permiso)) return true;
+
+  const modulo = MODULO_DE_PERMISO[permiso];
+  if (!modulo || !modulos) return false;
+
+  // Rol personalizado: el módulo marcado da acceso completo a sus acciones.
+  if (!lista) return normalizarModulos(modulos, rol).includes(modulo);
+
+  // Rol del sistema: solo los módulos concedidos de más dan acciones extra.
+  return modulosExtra(rol, modulos).includes(modulo);
 }
 
 /** ¿Este rol solo ve su propio inventario: los materiales de las requisiciones
@@ -242,11 +297,18 @@ export function inventarioPropio(rol: string | null | undefined): boolean {
   return rol === "responsable_solicitante";
 }
 
-/** Nombre bonito del rol para mostrar en el menú, la bitácora y las etiquetas. */
-export function nombreRol(rol: string | null | undefined): string {
+/** Nombre bonito del rol para mostrar en el menú, la bitácora y las etiquetas.
+ *  `nombreGuardado` es roles.nombre: si viene, manda (permite renombrar hasta
+ *  los roles del sistema). Sin él se usan las etiquetas de siempre. */
+export function nombreRol(
+  rol: string | null | undefined,
+  nombreGuardado?: string | null,
+): string {
+  const guardado = (nombreGuardado ?? "").trim();
+  if (guardado) return guardado;
   switch (rol) {
     case "administrador": return "Administrador";
-    case "sub_administrador": return "Sub Administrador";
+    case "sub_administrador": return "Responsable de compras";
     case "jefe_inmediato": return "Jefe inmediato";
     case "responsable_gestion": return "Responsable de gestión";
     case "responsable_solicitante": return "Responsable de solicitar";
@@ -266,18 +328,20 @@ export function claseRol(rol: string | null | undefined): string {
   }
 }
 
-/** Lista completa para los selectores de rol en los formularios. */
-export const ROLES: { valor: Rol; etiqueta: string }[] = [
-  { valor: "administrador", etiqueta: "Administrador" },
-  { valor: "sub_administrador", etiqueta: "Sub Administrador" },
-  { valor: "jefe_inmediato", etiqueta: "Jefe inmediato" },
-  { valor: "responsable_gestion", etiqueta: "Responsable de gestión" },
-  { valor: "responsable_solicitante", etiqueta: "Responsable de solicitar" },
-];
-
-/** Acepta solo valores de rol del sistema; cualquier cosa rara queda en
- *  "responsable_solicitante" (el rol más limitado que sí existe). */
-export function rolValido(valor: unknown): Rol {
-  const v = String(valor || "");
-  return (ROLES.some((r) => r.valor === v) ? v : "responsable_solicitante") as Rol;
+/** Clave generada a partir del nombre de un rol nuevo: "Bodeguero Central"
+ *  → "bodeguero_central". Si ya existe, se le agrega un número. */
+export function claveDeRol(nombre: string, existentes: Iterable<string>): string {
+  const base =
+    nombre
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 40) || "rol";
+  const usadas = new Set(existentes);
+  if (!usadas.has(base)) return base;
+  let n = 2;
+  while (usadas.has(`${base}_${n}`)) n += 1;
+  return `${base}_${n}`;
 }

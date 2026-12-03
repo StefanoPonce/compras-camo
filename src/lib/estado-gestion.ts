@@ -38,7 +38,7 @@
 // renglones: se queda "Aprobada" y lo que se muestra en pantalla se calcula
 // con la regla de estadoVisibleDe() de más abajo ("Pendiente a recibir" o
 // "Recibido"). La suma a la existencia tampoco la hace el módulo: la
-// registra el sub administrador con "Registrar entrega" (actions.ts →
+// registra el responsable de compras con "Registrar entrega" (actions.ts →
 // recibirOrden).
 import type { EstadoGestion, EstadoOrden } from "@prisma/client";
 
@@ -357,7 +357,7 @@ export type RenglonReciboFecha = RenglonRecibo & { recibidoSolicitanteEn?: Date 
  * Hay DOS formas de recibir material y la hoja debe reflejar la que de verdad
  * ocurrió:
  *
- *   1. El sub administrador registró la entrega (recibirOrden): entonces manda
+ *   1. El responsable de compras registró la entrega (recibirOrden): entonces manda
  *      lo que escribió, `recibidoPorTxt` y `fechaRecepcion`.
  *   2. El solicitante fue confirmando uno a uno que le llegó cada material
  *      (confirmarReciboProducto): nadie escribió un nombre, así que imprime el

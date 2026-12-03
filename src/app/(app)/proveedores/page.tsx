@@ -14,7 +14,7 @@ import EncabezadoImpresion from "../encabezado-impresion";
 export default async function Proveedores({ searchParams }: { searchParams: { q?: string; estado?: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "proveedores")) redirect("/");
-  const puedeGestionar = puede(sesion.user.rol, "proveedores.gestionar");
+  const puedeGestionar = puede(sesion.user.rol, "proveedores.gestionar", sesion.user.modulosPermitidos);
   const q = searchParams.q || "";
   // Filtro de estado: "1" solo activos, "0" solo inactivos, "" todos. Solo se
   // aceptan esos dos valores para no dejar que un parametro raro se vaya al WHERE.

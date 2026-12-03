@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   if (!puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "gestion")) {
     return new Response("No autorizado", { status: 403 });
   }
-  if (!puede(sesion.user.rol, "consolidacion.ver")) return new Response("No autorizado", { status: 403 });
+  if (!puede(sesion.user.rol, "consolidacion.ver", sesion.user.modulosPermitidos)) return new Response("No autorizado", { status: 403 });
 
   const url = new URL(request.url);
   const filtro = normalizarFiltroConsolidacion(url.searchParams.get("estado") || undefined);

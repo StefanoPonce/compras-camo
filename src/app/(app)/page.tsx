@@ -29,9 +29,9 @@ export default async function Panel() {
   const veOrdenes = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "ordenes");
   const veProveedores = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "proveedores");
   const veMateriales = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "materiales");
-  const veTodas = veOrdenes && puede(sesion.user.rol, "ordenes.verTodas");
-  const vePendientes = veOrdenes && puede(sesion.user.rol, "ordenes.autorizar");
-  const veReportes = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "reportes") && puede(sesion.user.rol, "reportes.ver");
+  const veTodas = veOrdenes && puede(sesion.user.rol, "ordenes.verTodas", sesion.user.modulosPermitidos);
+  const vePendientes = veOrdenes && puede(sesion.user.rol, "ordenes.autorizar", sesion.user.modulosPermitidos);
+  const veReportes = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "reportes") && puede(sesion.user.rol, "reportes.ver", sesion.user.modulosPermitidos);
   const uid = Number(sesion.user.id);
   // Para el responsable de solicitar todas las filas son suyas: la columna
   // "Solicitante" solo repite su nombre, así que se oculta en ese rol.
@@ -39,7 +39,7 @@ export default async function Panel() {
 
   // Qué le toca ver a ESTE usuario en el panel: todas las áreas
   // (administración y gestión), las de su gerencia o solo las suyas.
-  const alcance = alcanceRequisiciones({ id: uid, rol: sesion.user.rol, area: sesion.user.area });
+  const alcance = alcanceRequisiciones({ id: uid, rol: sesion.user.rol, area: sesion.user.area, modulosPermitidos: sesion.user.modulosPermitidos });
   const areaPropia = areaDe(sesion.user);
   const veSoloSuArea = veTodas && !veTodasLasAreas(sesion.user.rol) && areaPropia !== "";
 
@@ -106,7 +106,7 @@ export default async function Panel() {
                 : "Consulta los módulos disponibles desde el menú."}
           </p>
         </div>
-        {veOrdenes && puede(sesion.user.rol, "ordenes.crear") && (
+        {veOrdenes && puede(sesion.user.rol, "ordenes.crear", sesion.user.modulosPermitidos) && (
           <div className="ml-auto">
             <Link href="/ordenes/nueva" className="btn">Nueva requisición</Link>
           </div>

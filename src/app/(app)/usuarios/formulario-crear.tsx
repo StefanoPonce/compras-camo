@@ -3,9 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { crearUsuario } from "../actions";
-import { MODULOS_POR_ROL, ROLES, type Modulo, type Rol } from "@/lib/permisos";
+import { MODULOS, type Modulo, type Rol } from "@/lib/permisos";
 import { DEPENDENCIAS } from "@/lib/dependencias";
 import PanelModulos from "./panel-modulos";
+
+type RolOpcion = { clave: string; nombre: string; modulos: string[] };
+
+/** Módulos válidos de la plantilla del rol; el panel siempre va y Usuarios
+ *  queda fuera porque solo lo administra el rol administrador. */
+function modulosDe(rol: RolOpcion | undefined): Modulo[] {
+  const validos = MODULOS.map((m) => m.valor).filter(
+    (m) => m === "panel" || (m !== "usuarios" && !!rol?.modulos.includes(m)),
+  );
+  return validos.includes("panel") ? validos : ["panel", ...validos];
+}
 
 function BotonGuardar() {
   const { pending } = useFormStatus();
@@ -34,10 +45,11 @@ function Campo({
   );
 }
 
-export default function FormularioCrearUsuario() {
+export default function FormularioCrearUsuario({ roles }: { roles: RolOpcion[] }) {
   const [estado, accion] = useFormState(crearUsuario, { error: null });
-  const [rol, setRol] = useState<Rol>("responsable_solicitante");
-  const [seleccionados, setSeleccionados] = useState<Modulo[]>([...MODULOS_POR_ROL.responsable_solicitante]);
+  const inicial = roles.find((r) => r.clave === "responsable_solicitante") ?? roles[0];
+  const [rol, setRol] = useState<Rol>(inicial?.clave ?? "");
+  const [seleccionados, setSeleccionados] = useState<Modulo[]>(() => modulosDe(inicial));
   const formulario = useRef<HTMLFormElement>(null);
 
   // Tras crear un usuario, vacío los campos. Si no, quedarían los mismos
@@ -45,14 +57,14 @@ export default function FormularioCrearUsuario() {
   useEffect(() => {
     if (!estado.exito) return;
     formulario.current?.reset();
-    setRol("responsable_solicitante");
-    setSeleccionados([...MODULOS_POR_ROL.responsable_solicitante]);
-  }, [estado]);
+    setRol(inicial?.clave ?? "");
+    setSeleccionados(modulosDe(inicial));
+  }, [estado, inicial]);
 
+  // El rol trae sus módulos por defecto; el administrador los ajusta después.
   function cambiarRol(valor: string) {
-    const nuevoRol = valor as Rol;
-    setRol(nuevoRol);
-    setSeleccionados([...MODULOS_POR_ROL[nuevoRol]]);
+    setRol(valor);
+    setSeleccionados(modulosDe(roles.find((r) => r.clave === valor)));
   }
 
   function alternarModulo(modulo: Modulo) {
@@ -88,16 +100,17 @@ export default function FormularioCrearUsuario() {
             required
           />
         </Campo>
-        <Campo name="rol" etiqueta="Rol *">
+        <Campo name="rol" etiqueta="Rol *" ayuda="Al elegir el rol se precargan sus módulos; puedes ajustarlos abajo.">
           <select
             id="rol"
             className="campo-input"
             name="rol"
             value={rol}
             onChange={(evento) => cambiarRol(evento.target.value)}
+            required
           >
-            {ROLES.map((r) => (
-              <option key={r.valor} value={r.valor}>{r.etiqueta}</option>
+            {roles.map((r) => (
+              <option key={r.clave} value={r.clave}>{r.nombre}</option>
             ))}
           </select>
         </Campo>

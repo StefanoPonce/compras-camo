@@ -3,13 +3,7 @@
 import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { editarUsuario } from "../../../actions";
-import {
-  MODULOS_POR_ROL,
-  ROLES,
-  normalizarModulos,
-  type Modulo,
-  type Rol,
-} from "@/lib/permisos";
+import { MODULOS, normalizarModulos, type Modulo, type Rol } from "@/lib/permisos";
 import { DEPENDENCIAS } from "@/lib/dependencias";
 import PanelModulos from "../../panel-modulos";
 
@@ -22,6 +16,17 @@ type Usuario = {
   area: string | null;
   modulosPermitidos: string[];
 };
+
+type RolOpcion = { clave: string; nombre: string; modulos: string[] };
+
+/** Módulos válidos de la plantilla del rol; el panel siempre va y Usuarios
+ *  queda fuera porque solo lo administra el rol administrador. */
+function modulosDe(rol: RolOpcion | undefined): Modulo[] {
+  const validos = MODULOS.map((m) => m.valor).filter(
+    (m) => m === "panel" || (m !== "usuarios" && !!rol?.modulos.includes(m)),
+  );
+  return validos.includes("panel") ? validos : ["panel", ...validos];
+}
 
 function BotonGuardar() {
   const { pending } = useFormStatus();
@@ -51,16 +56,17 @@ function Campo({
   );
 }
 
-export default function FormularioEditarUsuario({ u }: { u: Usuario }) {
+export default function FormularioEditarUsuario({ u, roles }: { u: Usuario; roles: RolOpcion[] }) {
   const accion = editarUsuario.bind(null, u.id);
   const [estado, ejecutar] = useFormState(accion, { error: null });
   const [rol, setRol] = useState<Rol>(u.rol);
   const [seleccionados, setSeleccionados] = useState<Modulo[]>(() => normalizarModulos(u.modulosPermitidos, u.rol));
 
+  // Al cambiar de rol se precargan los módulos plantilla de ese rol; el
+  // administrador puede ajustarlos antes de guardar.
   function cambiarRol(valor: string) {
-    const nuevoRol = valor as Rol;
-    setRol(nuevoRol);
-    setSeleccionados([...MODULOS_POR_ROL[nuevoRol]]);
+    setRol(valor);
+    setSeleccionados(modulosDe(roles.find((r) => r.clave === valor)));
   }
 
   function alternarModulo(modulo: Modulo) {
@@ -91,7 +97,7 @@ export default function FormularioEditarUsuario({ u }: { u: Usuario }) {
             required
           />
         </Campo>
-        <Campo name="rol" etiqueta="Rol *">
+        <Campo name="rol" etiqueta="Rol *" ayuda="Al cambiar el rol se precargan sus módulos; puedes ajustarlos abajo.">
           <select
             id="rol"
             className="campo-input"
@@ -99,8 +105,8 @@ export default function FormularioEditarUsuario({ u }: { u: Usuario }) {
             value={rol}
             onChange={(evento) => cambiarRol(evento.target.value)}
           >
-            {ROLES.map((r) => (
-              <option key={r.valor} value={r.valor}>{r.etiqueta}</option>
+            {roles.map((r) => (
+              <option key={r.clave} value={r.clave}>{r.nombre}</option>
             ))}
           </select>
         </Campo>

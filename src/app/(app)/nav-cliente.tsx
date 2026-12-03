@@ -112,11 +112,14 @@ function IconoSalir() {
 export default function NavCliente({
   nombre,
   rol,
+  rolNombre,
   area,
   modulos,
 }: {
   nombre: string;
   rol: Rol;
+  /** Nombre visible del rol (roles.nombre); permite renombrarlo sin re-login. */
+  rolNombre?: string;
   /** Gerencia asignada a la cuenta (usuarios.area); null si no tiene. */
   area: string | null;
   modulos: Modulo[];
@@ -142,7 +145,7 @@ export default function NavCliente({
   ];
 
   const visibles = items.filter(
-    ({ permiso, modulo }) => (!permiso || puede(rol, permiso)) && modulos.includes(modulo),
+    ({ permiso, modulo }) => (!permiso || puede(rol, permiso, modulos)) && modulos.includes(modulo),
   );
 
   async function salir() {
@@ -187,7 +190,7 @@ export default function NavCliente({
             title={area ? `${nombre} — ${textoDependencia(area)}` : nombre}
           >
             <span className={estilos.nombreUsuario}>{nombre}</span>
-            <span className={`${claseRol(rol)} ${estilos.rol}`}>{nombreRol(rol)}</span>
+            <span className={`${claseRol(rol)} ${estilos.rol}`}>{nombreRol(rol, rolNombre)}</span>
             {/* La gerencia de la cuenta, siempre a la vista: es el área a la
                 que pertenece la persona y la que manda sus requisiciones. */}
             {area && <span className={estilos.area}>{textoDependencia(area)}</span>}

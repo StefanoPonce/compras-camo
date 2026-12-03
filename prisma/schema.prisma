@@ -11,14 +11,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Los 5 roles del sistema y lo que cada uno puede hacer.
-// La matriz de permisos vive en src/lib/permisos.ts — aquí solo el nombre.
-enum Rol {
-  administrador
-  sub_administrador
-  jefe_inmediato
-  responsable_gestion
-  responsable_solicitante
+// Catálogo de roles. Los 5 del sistema se siembran con esSistema=true y su
+// matriz de permisos vive en src/lib/permisos.ts; los roles nuevos se
+// administran desde Usuarios → Roles y sus acciones salen de sus módulos.
+model Rol {
+  clave     String    @id
+  nombre    String
+  // Módulos que este rol trae por defecto al crear un usuario.
+  modulos   String[]  @default([])
+  esSistema Boolean   @default(false)
+  creadoEn  DateTime  @default(now())
+  usuarios  Usuario[]
+
+  @@map("roles")
 }
 
 enum EstadoOrden {
@@ -51,7 +56,10 @@ model Usuario {
   claveHash      String
   nombre         String
   correo         String?
-  rol            Rol           @default(responsable_solicitante)
+  // Clave del rol en el catálogo (tabla roles). El nombre visible vive en
+  // roles.nombre, así que editarlo no cambia esta clave ni los permisos.
+  rol            String        @default("responsable_solicitante")
+  rolInfo        Rol           @relation(fields: [rol], references: [clave], onUpdate: Cascade, onDelete: Restrict)
   // Gerencia (dependencia) a la que pertenece este usuario: guarda el `valor`
   // del catálogo de src/lib/dependencias.ts ("gerente mercadeo"). Vacío cuando
   // el administrador aún no le asigna una.
@@ -259,7 +267,7 @@ model DetalleOrden {
   // El solicitante confirma, producto por producto, que ya le llegó el
   // material. NO toca el inventario ni el estado guardado de la requisición
   // (la recepción formal con la suma a la existencia la sigue registrando el
-  // sub administrador con "Registrar entrega"), pero sí manda en la etiqueta
+  // responsable de compras con "Registrar entrega"), pero sí manda en la etiqueta
   // que se muestra: "Pendiente a recibir" mientras falte alguna confirmación
   // y "Recibido" cuando todos los renglones la tengan (estadoVisibleDe en
   // src/lib/estado-gestion.ts). Solo la pone el solicitante de ESTA

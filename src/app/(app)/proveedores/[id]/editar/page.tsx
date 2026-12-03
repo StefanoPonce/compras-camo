@@ -8,7 +8,7 @@ import FormularioEditarProveedor from "./formulario-editar";
 export default async function EditarProveedor({ params }: { params: { id: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "proveedores")) redirect("/proveedores");
-  if (!puede(sesion.user.rol, "proveedores.gestionar")) redirect("/proveedores");
+  if (!puede(sesion.user.rol, "proveedores.gestionar", sesion.user.modulosPermitidos)) redirect("/proveedores");
 
   const p = await prisma.proveedor.findUniqueOrThrow({ where: { id: Number(params.id) } });
 

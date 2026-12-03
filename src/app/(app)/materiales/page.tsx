@@ -21,9 +21,9 @@ export default async function Materiales({
 }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "materiales")) redirect("/");
-  const puedeGestionar = puede(sesion.user.rol, "materiales.gestionar");
+  const puedeGestionar = puede(sesion.user.rol, "materiales.gestionar", sesion.user.modulosPermitidos);
   const puedeDescargar =
-    puede(sesion.user.rol, "inventario.descargar") &&
+    puede(sesion.user.rol, "inventario.descargar", sesion.user.modulosPermitidos) &&
     puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "inventario");
 
   // El catálogo lo ven todos igual, pero el atajo "Descargar" solo apunta a

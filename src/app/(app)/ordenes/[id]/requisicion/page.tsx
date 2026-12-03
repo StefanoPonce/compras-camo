@@ -153,7 +153,7 @@ export default async function Requisicion({ params }: { params: { id: string } }
               <span className="font-medium">{o.fechaRevision ? fecha(o.fechaRevision) : "—"}</span>
             </p>
           </div>
- {/* El recuadro "Recibido por" usa la nueva regla: si el sub administrador ya
+ {/* El recuadro "Recibido por" usa la nueva regla: si el responsable de compras ya
           escribió quién tomó el material, se muestra eso. Si no, y el solicitante
           confirmó que recibió TODO, se muestra el nombre del solicitante y la fecha
           del último material que confirmó. De lo contrario se oculta. */}

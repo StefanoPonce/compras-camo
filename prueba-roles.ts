@@ -92,11 +92,11 @@ async function main() {
 
   const navSub = await pagina("/", sesiones.subadmin);
   si(navSub.html.includes("Reportes") && !navAdmin.html.includes("x-xxxxxxxx"),
-    "Sub Administrador ve Reportes", "Al Sub Administrador le falta Reportes");
+    "Responsable de compras ve Reportes", "Al Responsable de compras le falta Reportes");
   si(!navSub.html.includes(">Usuarios<") && !navSub.html.includes(">Bitácora<"),
-    "Sub Administrador NO ve Usuarios ni Bitácora", "El Sub Administrador ve secciones que no le corresponden");
-  si(navSub.html.includes("Descargo de inventario"), "Sub Administrador ve el descargo",
-    "Al Sub Administrador le falta el descargo");
+    "Responsable de compras NO ve Usuarios ni Bitácora", "El Responsable de compras ve secciones que no le corresponden");
+  si(navSub.html.includes("Descargo de inventario"), "Responsable de compras ve el descargo",
+    "Al Responsable de compras le falta el descargo");
 
   const navJefe = await pagina("/", sesiones.jefe);
   si(navJefe.html.includes("Reportes"), "Jefe inmediato ve Reportes", "Al Jefe le falta Reportes");
@@ -118,7 +118,7 @@ async function main() {
   const rUsuariosAdmin = await pagina("/usuarios", sesiones.admin);
   si(rUsuariosAdmin.status === 200 && rUsuariosAdmin.html.includes("Nuevo usuario"),
     "Administrador sí entra a /usuarios", `El admin no pudo entrar a /usuarios (HTTP ${rUsuariosAdmin.status})`);
-  si(rUsuariosAdmin.html.includes("Sub Administrador") && rUsuariosAdmin.html.includes("Jefe inmediato"),
+  si(rUsuariosAdmin.html.includes("Responsable de compras") && rUsuariosAdmin.html.includes("Jefe inmediato"),
     "El selector de rol ofrece los 4 roles", "El formulario de usuario no lista los 4 roles");
 
   const rReportesJefe = await pagina("/reportes", sesiones.jefe);

@@ -24,13 +24,14 @@ import {
   type CantidadesCiclo,
 } from "@/lib/estado-gestion";
 import { errorDeAutorizacion, veLaRequisicion } from "@/lib/alcance-area";
+import { fechaHoraHN } from "@/lib/fechas";
 import DesgloseCantidades from "../../desglose-cantidades";
 
 function fecha(d: Date) {
   return new Date(d).toLocaleDateString("es-HN", { day: "2-digit", month: "short", year: "numeric" });
 }
 function fechaHora(d: Date) {
-  return new Date(d).toLocaleString("es-HN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return fechaHoraHN(d);
 }
 function numero(n: number) {
   return n.toLocaleString("es-HN");
@@ -64,8 +65,8 @@ function PildorasEstado({ reparto }: { reparto: CantidadesCiclo }) {
 export default async function DetalleOrden({ params }: { params: { id: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "ordenes")) redirect("/");
-  const puedeAutorizarRol = puede(sesion.user.rol, "ordenes.autorizar");
-  const puedeRecibir = puede(sesion!.user.rol, "ordenes.recibir");
+  const puedeAutorizarRol = puede(sesion.user.rol, "ordenes.autorizar", sesion.user.modulosPermitidos);
+  const puedeRecibir = puede(sesion!.user.rol, "ordenes.recibir", sesion!.user.modulosPermitidos);
 
   const o = await prisma.ordenCompra.findUniqueOrThrow({
     where: { id: Number(params.id) },

@@ -36,7 +36,7 @@ export default async function Compras({
   const sesion = await getServerSession(authOptions);
   if (!sesion) redirect("/login");
   if (!puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "compras")) redirect("/");
-  if (!puede(sesion.user.rol, "compras.ver")) redirect("/");
+  if (!puede(sesion.user.rol, "compras.ver", sesion.user.modulosPermitidos)) redirect("/");
 
   const categoria = (searchParams.categoria || "").trim();
 
@@ -100,9 +100,7 @@ export default async function Compras({
             <strong className="text-tinta">En proceso de compra</strong>. El botón{" "}
             <strong className="text-tinta">Ver requisiciones</strong> de cada fila abre la lista de quién pidió el
             material y allí anotas cuántas unidades ya se compraron a cada solicitante: al completarlas el material pasa
-            a <strong className="text-tinta">Entregado</strong>. Si la requisición ya no queda con nada
-            pendiente, pasa sola a Recibida y el sub administrador registra la entrega para sumarla al
-            inventario (lo gestionado y lo comprado entran a bodega).
+            a <strong className="text-tinta">Entregado</strong>.
           </p>
         </div>
       </div>

@@ -18,7 +18,7 @@ type EstadoOrden = "Borrador" | "Pendiente" | "Aprobada" | "Rechazada" | "Recibi
 export default async function Ordenes({ searchParams }: { searchParams: { estado?: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "ordenes")) redirect("/");
-  const veTodas = puede(sesion.user.rol, "ordenes.verTodas");
+  const veTodas = puede(sesion.user.rol, "ordenes.verTodas", sesion.user.modulosPermitidos);
   // Quien solo ve sus propias requisiciones siempre es el mismo solicitante en
   // cada renglón: para ese rol la columna no aporta nada y se oculta.
   const muestraSolicitante = sesion.user.rol !== "responsable_solicitante";
@@ -27,7 +27,7 @@ export default async function Ordenes({ searchParams }: { searchParams: { estado
 
   // Qué le corresponde ver a ESTE usuario: todas las áreas (administración y
   // gestión), las de su gerencia (jefe inmediato) o solo las suyas.
-  const alcance = alcanceRequisiciones({ id: uid, rol: sesion.user.rol, area: sesion.user.area });
+  const alcance = alcanceRequisiciones({ id: uid, rol: sesion.user.rol, area: sesion.user.area, modulosPermitidos: sesion.user.modulosPermitidos });
   const areaPropia = areaDe(sesion.user);
   // Un jefe de área (o cualquier rol limitado por área) solo revisa lo de su
   // gerencia: conviene decirlo en la cabecera para que no busque en vano.

@@ -16,7 +16,7 @@ body {
 .et-jefe { @apply bg-verdeclaro text-verde; }
 .et-responsable { @apply bg-superficie2 text-tinta border border-borde; }
 /* Responsable de gestión: etiqueta neutra con el azul del sistema para no
-   confundirla con el ambar del Sub Administrador ni el verde del Jefe. */
+   confundirla con el ambar del Responsable de compras ni el verde del Jefe. */
 .et-gestion { @apply bg-superficie2 text-azul border border-borde; }
 .et-usuario { @apply bg-verdeclaro text-verde; }
 .et-aprobada { @apply bg-verdeclaro text-verde; }

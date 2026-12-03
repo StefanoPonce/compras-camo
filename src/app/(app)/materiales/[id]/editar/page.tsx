@@ -8,7 +8,7 @@ import FormularioEditarMaterial from "./formulario-editar";
 export default async function EditarMaterial({ params }: { params: { id: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "materiales")) redirect("/materiales");
-  if (!puede(sesion.user.rol, "materiales.gestionar")) redirect("/materiales");
+  if (!puede(sesion.user.rol, "materiales.gestionar", sesion.user.modulosPermitidos)) redirect("/materiales");
 
   const [m, proveedores, categorias] = await Promise.all([
     prisma.material.findUniqueOrThrow({ where: { id: Number(params.id) } }),

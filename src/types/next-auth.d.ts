@@ -9,6 +9,9 @@ declare module "next-auth" {
       id: string;
       usuario: string;
       rol: Rol;
+      /** Nombre visible del rol (roles.nombre). Puede renombrarse sin cambiar
+       *  la clave ni los permisos. */
+      rolNombre: string;
       /** Gerencia asignada al usuario (valor de src/lib/dependencias.ts).
        *  null cuando el administrador no le ha puesto un área todavía. */
       area: string | null;
@@ -18,6 +21,7 @@ declare module "next-auth" {
   interface User {
     usuario: string;
     rol: Rol;
+    rolNombre: string;
     area: string | null;
     modulosPermitidos: Modulo[];
     sesionToken: string;
@@ -29,6 +33,7 @@ declare module "next-auth/jwt" {
     id: string;
     usuario: string;
     rol: Rol;
+    rolNombre?: string;
     area?: string | null;
     modulosPermitidos?: string[];
     sesionToken?: string;

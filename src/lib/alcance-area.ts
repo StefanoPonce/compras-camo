@@ -7,7 +7,7 @@
 // impresión nunca se contradigan:
 //
 //   1. QUIÉN VE QUÉ (alcanceRequisiciones / veLaRequisicion)
-//        · administrador, sub administrador y responsable de gestión → todas
+//        · administrador, responsable de compras y responsable de gestión → todas
 //          las áreas: son los que cierran el ciclo en Gestión y Compras.
 //        · jefe inmediato con área              → las de SU gerencia, que son
 //          las que pidió gente de su gerencia (usuarios.area del solicitante)
@@ -20,7 +20,7 @@
 //   2. QUIÉN AUTORIZA QUÉ (errorDeAutorizacion)
 //        · el jefe inmediato solo aprueba o rechaza las de su gerencia (misma
 //          regla de arriba); si no tiene área asignada, no autoriza ninguna.
-//        · administrador y sub administrador autorizan cualquier área (son el
+//        · administrador y responsable de compras autorizan cualquier área (son el
 //          respaldo si el jefe de esa gerencia no está disponible).
 //
 // La responsabilidad de gestión y de compras NO se limita por área: cuando una
@@ -34,13 +34,41 @@ import { puede } from "@/lib/permisos";
 export type AlcanceSesion = {
   id: string | number;
   rol: string | null | undefined;
+  /** Módulos visibles del usuario (usuarios.modulosPermitidos, ya normalizados). */
+  modulosPermitidos?: readonly string[] | null;
   /** Gerencia del usuario, tal como viene de la sesión (usuarios.area). */
   area?: string | null;
 };
 
-/** Roles cuyo trabajo es transversal: ven y gestionan todas las áreas. */
-export function veTodasLasAreas(rol: string | null | undefined): boolean {
-  return rol === "administrador" || rol === "sub_administrador" || rol === "responsable_gestion";
+/** Roles del sistema cuyo trabajo es transversal: ven y gestionan todas las
+ *  áreas aunque tengan una gerencia asignada. */
+const ROLES_TRANSVERSALES = new Set(["administrador", "sub_administrador", "responsable_gestion"]);
+
+/** Los 5 roles con matriz fija. Los roles nuevos (Usuarios → Roles) no están
+ *  aquí: sus acciones salen de los módulos marcados. */
+const ROLES_SISTEMA = new Set([
+  "administrador",
+  "sub_administrador",
+  "jefe_inmediato",
+  "responsable_gestion",
+  "responsable_solicitante",
+]);
+
+/** ¿Este usuario ve las requisiciones de todas las áreas?
+ *
+ *  - Los roles transversales del sistema, siempre.
+ *  - Los roles personalizados, si traen el módulo Órdenes (que concede
+ *    "ordenes.verTodas"); así un rol nuevo puede nacer como jefe de área o
+ *    como gestor global según los módulos que se le marquen.
+ *  - Jefe inmediato y Responsable de solicitar, no: ven solo su gerencia o
+ *    solo lo suyo. */
+export function veTodasLasAreas(
+  rol: string | null | undefined,
+  modulos?: readonly string[] | null,
+): boolean {
+  if (ROLES_TRANSVERSALES.has(rol ?? "")) return true;
+  if (!rol || ROLES_SISTEMA.has(rol)) return false;
+  return puede(rol, "ordenes.verTodas", modulos);
 }
 
 /** Gerencia limpia del usuario; "" cuando todavía no tiene una asignada. */
@@ -59,10 +87,10 @@ export function areaDe(sesion: AlcanceSesion | { area?: string | null }): string
  */
 export function alcanceRequisiciones(sesion: AlcanceSesion): Prisma.OrdenCompraWhereInput {
   // Sin permiso de "ver todas" solo interesan las propias (rol solicitante).
-  if (!puede(sesion.rol, "ordenes.verTodas")) return { solicitanteId: Number(sesion.id) };
+  if (!puede(sesion.rol, "ordenes.verTodas", sesion.modulosPermitidos)) return { solicitanteId: Number(sesion.id) };
 
   // Administración y gestión ven todas las áreas.
-  if (veTodasLasAreas(sesion.rol)) return {};
+  if (veTodasLasAreas(sesion.rol, sesion.modulosPermitidos)) return {};
 
   const area = areaDe(sesion);
   // Jefe de área: las de su gerencia. Sin área asignada todavía, solo las suyas.
@@ -96,8 +124,8 @@ export function veLaRequisicion(
   },
 ): boolean {
   if (orden.solicitanteId === Number(sesion.id)) return true;
-  if (veTodasLasAreas(sesion.rol)) return true;
-  if (!puede(sesion.rol, "ordenes.verTodas")) return false;
+  if (veTodasLasAreas(sesion.rol, sesion.modulosPermitidos)) return true;
+  if (!puede(sesion.rol, "ordenes.verTodas", sesion.modulosPermitidos)) return false;
 
   const area = areaDe(sesion);
   if (area === "") return false;
@@ -108,7 +136,7 @@ export function veLaRequisicion(
 /**
  * Motivo por el que ESTE usuario no puede autorizar ESTA requisición, o null
  * si puede. Solo el jefe inmediato está limitado por área: los demás roles
- * que autorizan (administrador y sub administrador) cubren cualquier gerencia.
+ * que autorizan (administrador y responsable de compras) cubren cualquier gerencia.
  *
  * El jefe puede autorizar las de su gerencia vengan de donde vengan: las que
  * pidió gente de su área o las que vienen dirigidas a ella (dependencia).

@@ -38,7 +38,7 @@ export default async function VistaConsolidacion({
   const sesion = await getServerSession(authOptions);
   if (!sesion) redirect("/login");
   if (!puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "gestion")) redirect("/");
-  if (!puede(sesion.user.rol, "consolidacion.ver")) redirect("/");
+  if (!puede(sesion.user.rol, "consolidacion.ver", sesion.user.modulosPermitidos)) redirect("/");
 
   const filtro = normalizarFiltroConsolidacion(searchParams.estado);
   const q = searchParams.q || "";

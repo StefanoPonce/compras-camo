@@ -4,17 +4,12 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { puede, puedeVerModulo, inventarioPropio } from "@/lib/permisos";
 import FormularioDescargo from "./formulario-descargo";
-
-function fechaHora(d: Date) {
-  return new Date(d).toLocaleString("es-HN", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  });
-}
+import { fechaHoraHN } from "@/lib/fechas";
 
 export default async function Inventario({ searchParams }: { searchParams: { material?: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "inventario")) redirect("/");
-  if (!puede(sesion.user.rol, "inventario.descargar")) redirect("/");
+  if (!puede(sesion.user.rol, "inventario.descargar", sesion.user.modulosPermitidos)) redirect("/");
 
   const materialInicial = searchParams.material ? Number(searchParams.material) : undefined;
 
@@ -78,7 +73,7 @@ export default async function Inventario({ searchParams }: { searchParams: { mat
             <tbody>
               {descargos.map((d) => (
                 <tr key={d.id}>
-                  <td className="font-mono whitespace-nowrap">{fechaHora(d.fecha)}</td>
+                  <td className="font-mono whitespace-nowrap">{fechaHoraHN(d.fecha)}</td>
                   <td>
                     {d.material.nombre}
                     <div className="text-xs text-tinta2 font-mono">{d.material.codigo}</div>

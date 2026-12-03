@@ -1,7 +1,7 @@
 # Compras — Fundación CAMO
 
-Sistema de proceso de compras con cinco roles (Administrador, Sub
-Administrador, Jefe inmediato, Responsable de gestión y Responsable de
+Sistema de proceso de compras con cinco roles (Administrador, Responsable de
+compras, Jefe inmediato, Responsable de gestión y Responsable de
 solicitar), catálogo de
 proveedores y materiales, órdenes de compra, descargo de inventario y una
 bitácora que registra todo lo que hace cada usuario. Hecho con **Next.js 14**,
@@ -15,19 +15,24 @@ La matriz vive en un solo archivo: `src/lib/permisos.ts`. Todo el sistema
 | # | Rol | Función |
 |---|-----|---------|
 | 1 | **Administrador** | Acceso total: da permisos, resetea contraseñas, crea usuarios, ve bitácora, reportes, proveedores, materiales, órdenes e inventario. |
-| 2 | **Sub Administrador** | Genera reportes; realiza, modifica y autoriza órdenes; alimenta la base de datos (crea proveedores e insumos) y descarga inventario. |
+| 2 | **Responsable de compras** | Genera reportes; realiza, modifica y autoriza órdenes; alimenta la base de datos (crea proveedores e insumos) y descarga inventario. |
 | 3 | **Jefe inmediato** | Realiza, modifica y autoriza órdenes, y genera reportes. |
 | 4 | **Responsable de gestión** | Consulta todas las requisiciones, entra a Gestión (consolidación), descarga inventario y genera reportes. No autoriza ni recibe. |
 | 5 | **Responsable de solicitar** | Realiza requisiciones (órdenes de compra) y descarga de bodega **solo de sus propias requisiciones**. |
 
 El administrador también puede personalizar, por usuario, qué módulos del menú
 puede ver cada persona. El panel está disponible al crear o editar un usuario en
-**Usuarios**. Los permisos de acciones dentro de cada módulo siguen dependiendo
-del rol seleccionado.
+**Usuarios**.
+
+En **Usuarios → Roles** el administrador crea, edita y elimina roles. Un rol
+guarda su nombre y los módulos que traerá por defecto; al crear o editar un
+usuario se precargan esos módulos y se pueden ajustar. Los roles nuevos reciben
+sus acciones de los módulos marcados. Un rol que todavía tenga usuarios
+asignados no se puede eliminar: primero hay que cambiarlos de rol.
 
 ### Quién ve el historial de requisiciones
 
-- **Administrador, Sub Administrador, Jefe inmediato y Responsable de
+- **Administrador, Responsable de compras, Jefe inmediato y Responsable de
   gestión** ven **todas** las requisiciones: las lista, las revisa y las
   imprime. (Solo los tres primeros las aprueban.)
 - **Responsable de solicitar** ve **solo las requisiciones que él creó**. No
@@ -48,7 +53,7 @@ autorizan.
   registró**: no ve las salidas que hizo otra persona. El servidor valida el
   descargo, así que tampoco se puede restar existencia de un material ajeno
   enviando el formulario a mano.
-- Los demás roles (Administrador, Sub Administrador, Jefe inmediato y
+- Los demás roles (Administrador, Responsable de compras, Jefe inmediato y
   Responsable de gestión) ven el inventario completo de la fundación.
 - El catálogo de **Materiales** sigue siendo el mismo para todos; lo que se
   limita por usuario es el módulo de inventario.
@@ -178,7 +183,7 @@ sesión.
 | Cuenta     | Contraseña   | Rol                     |
 |------------|--------------|-------------------------|
 | `admin`    | `admin123`   | Administrador           |
-| `subadmin` | `compras123` | Sub Administrador       |
+| `subadmin` | `compras123` | Responsable de compras   |
 | `jefe`     | `compras123` | Jefe inmediato          |
 | `compras`  | `compras123` | Responsable de solicitar|
 
@@ -193,6 +198,8 @@ compras-camo/
 │  ├─ schema.prisma      → definición de las tablas (usuarios, proveedores,
 │  │                        materiales, órdenes, descargos, bitácora)
 │  ├─ migracion-roles.sql→ SQL que migró el enum de roles al catálogo actual
+│  ├─ migracion-roles-personalizados.sql → crea la tabla roles y enlaza
+│  │                        usuarios.rol con ella (roles editables)
 │  ├─ migracion-sin-precios.sql → deja de usar precio/total/precioUltimo
 │  │                        (las columnas se conservan en la base)
 │  ├─ migracion-programa-por-renglon.sql → el programa pasa a ser de cada
@@ -289,7 +296,7 @@ requisiciones a incluir). Cada tabla del reporte es una hoja del libro:
 | Reporte | Hojas del `.xlsx` |
 | --- | --- |
 | Gestionado | *Por estado* y *Por proveedor* |
-| Insumos comprados | *Por material* y *Por categoría* |
+| Comprados | *Por material* y *Por categoría* |
 
 Cada hoja lleva el título de la tabla, el período y la fecha de generación,
 autofiltro en el encabezado, anchos de columna y una fila de total al final.

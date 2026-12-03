@@ -9,7 +9,10 @@ export async function registrarMovimiento(datos: {
   accion: string;
   detalle?: string;
 }) {
-  const usuario = await prisma.usuario.findUnique({ where: { id: datos.usuarioId } });
+  const usuario = await prisma.usuario.findUnique({
+    where: { id: datos.usuarioId },
+    include: { rolInfo: { select: { nombre: true } } },
+  });
   await prisma.movimiento.create({
     data: {
       // Si el id de la sesión ya no apunta a ningún usuario (base
@@ -17,7 +20,7 @@ export async function registrarMovimiento(datos: {
       // la bitácora no debe tumbar la acción que estaba registrando.
       usuarioId: usuario?.id ?? null,
       usuarioTxt: usuario?.nombre ?? "Desconocido",
-      rolTxt: usuario ? nombreRol(usuario.rol) : "—",
+      rolTxt: usuario ? nombreRol(usuario.rol, usuario.rolInfo?.nombre) : "—",
       modulo: datos.modulo,
       accion: datos.accion,
       detalle: datos.detalle ?? "",

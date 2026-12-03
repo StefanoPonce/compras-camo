@@ -3,7 +3,7 @@
 // la requisición cuando ya le llegó el material.
 //
 // Es una marca informativa: NO suma al inventario ni cambia el estado
-// guardado de la requisición (eso lo registra el sub administrador con
+// guardado de la requisición (eso lo registra el responsable de compras con
 // "Registrar entrega"), pero de ella depende la etiqueta que se muestra:
 // mientras falte alguna, la requisición se ve "Pendiente a recibir"; cuando
 // la tienen todos sus renglones, "Recibido". Por eso el botón solo aparece

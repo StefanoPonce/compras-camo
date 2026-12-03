@@ -14,6 +14,7 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       <NavCliente
         nombre={sesion.user.name || sesion.user.usuario}
         rol={sesion.user.rol}
+        rolNombre={sesion.user.rolNombre}
         area={sesion.user.area}
         modulos={sesion.user.modulosPermitidos}
       />

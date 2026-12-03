@@ -3,15 +3,12 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { puede, puedeVerModulo } from "@/lib/permisos";
-
-function fechaHora(d: Date) {
-  return new Date(d).toLocaleString("es-HN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
+import { fechaHoraHN } from "@/lib/fechas";
 
 export default async function Bitacora({ searchParams }: { searchParams: { usuario?: string; modulo?: string; q?: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "bitacora")) redirect("/");
-  if (!puede(sesion.user.rol, "bitacora.ver")) redirect("/");
+  if (!puede(sesion.user.rol, "bitacora.ver", sesion.user.modulosPermitidos)) redirect("/");
 
   const usuarioId = searchParams.usuario ? Number(searchParams.usuario) : undefined;
   const modulo = searchParams.modulo || undefined;
@@ -60,7 +57,7 @@ export default async function Bitacora({ searchParams }: { searchParams: { usuar
             <tbody>
               {movimientos.map((mv) => (
                 <tr key={mv.id}>
-                  <td className="font-mono whitespace-nowrap">{fechaHora(mv.fecha)}</td>
+                  <td className="font-mono whitespace-nowrap">{fechaHoraHN(mv.fecha)}</td>
                   <td>{mv.usuarioTxt}<div className="text-xs text-tinta2">{mv.rolTxt}</div></td>
                   <td>{mv.modulo}</td>
                   <td>{mv.accion}</td>

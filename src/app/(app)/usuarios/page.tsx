@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { puede, puedeVerModulo, nombreRol, claseRol, normalizarModulos, MODULOS } from "@/lib/permisos";
 import { esDependenciaValida, textoDependencia, SIN_AREA_ASIGNADA } from "@/lib/dependencias";
+import TabsUsuarios from "./tabs";
 import FormularioCrearUsuario from "./formulario-crear";
 import FiltroGerencia from "./filtro-gerencia";
 import BotonAlternarUsuario from "./boton-alternar";
@@ -15,7 +16,7 @@ export default async function Usuarios({ searchParams }: { searchParams: { area?
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "usuarios")) redirect("/");
   // Todo lo de este módulo (y por lo tanto el filtro de gerencias de abajo)
   // es exclusivo del administrador del sistema.
-  if (!puede(sesion.user.rol, "usuarios.gestionar")) redirect("/");
+  if (!puede(sesion.user.rol, "usuarios.gestionar", sesion.user.modulosPermitidos)) redirect("/");
 
   // Filtro por gerencia: `?area=gerente mercadeo` muestra solo esa gerencia y
   // `?area=sin-area` las cuentas que todavía no tienen una. Un valor raro (que
@@ -26,13 +27,20 @@ export default async function Usuarios({ searchParams }: { searchParams: { area?
   const filtroActivo = esSinArea || enCatalogo;
   const donde = filtroActivo ? (esSinArea ? { area: null } : { area: filtroArea }) : {};
 
-  const [usuarios, total] = await Promise.all([
+  const [usuarios, total, roles] = await Promise.all([
     prisma.usuario.findMany({
       where: donde,
-      include: { _count: { select: { movimientos: true } } },
+      include: {
+        _count: { select: { movimientos: true } },
+        rolInfo: { select: { nombre: true } },
+      },
       orderBy: { nombre: "asc" },
     }),
     prisma.usuario.count(),
+    prisma.rol.findMany({
+      orderBy: { nombre: "asc" },
+      select: { clave: true, nombre: true, modulos: true },
+    }),
   ]);
 
   // Qué dice el contador de al lado del filtro.
@@ -51,7 +59,9 @@ export default async function Usuarios({ searchParams }: { searchParams: { area?
         gerencia (área) pertenece, que es lo que define qué requisiciones ve y cuáles autoriza.
       </p>
 
-      <FormularioCrearUsuario />
+      <TabsUsuarios activa="usuarios" />
+
+      <FormularioCrearUsuario roles={roles} />
 
       {/* Filtro por gerencia: solo aparece aquí, en el módulo que abre el
           administrador, para agrupar a las personas por gerencia sin tener
@@ -88,7 +98,7 @@ export default async function Usuarios({ searchParams }: { searchParams: { area?
                 <tr key={u.id}>
                   <td><strong>{u.nombre}</strong></td>
                   <td className="font-mono">{u.usuario}</td>
-                  <td><span className={"etiqueta " + claseRol(u.rol)}>{nombreRol(u.rol)}</span></td>
+                  <td><span className={"etiqueta " + claseRol(u.rol)}>{nombreRol(u.rol, u.rolInfo?.nombre)}</span></td>
                   {/* La gerencia de la persona: de aquí salen las requisiciones
                       que ve y, si es jefe, las que puede autorizar. */}
                   <td className="whitespace-nowrap">{textoDependencia(u.area) || <span className="text-xs text-tinta2">sin asignar</span>}</td>

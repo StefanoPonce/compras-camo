@@ -6,7 +6,7 @@ import { resolverOrden, recibirOrden } from "../../actions";
 /** Botones de revisión: autorizar (aprobar/rechazar) y recibir.
  *  Cada grupo se muestra según el permiso que traiga el rol en sesión.
  *
- *  Recibir ya no es un solo clic: el sub administrador escribe el nombre de
+ *  Recibir ya no es un solo clic: el responsable de compras escribe el nombre de
  *  quien tomó el material y con eso se marca la requisición como recibida. */
 export default function BotonesOrden({
   id,

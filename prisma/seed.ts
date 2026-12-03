@@ -133,9 +133,47 @@ async function limpiarBase() {
     prisma.material.deleteMany(),
     prisma.proveedor.deleteMany(),
     prisma.usuario.deleteMany(),
+    prisma.rol.deleteMany(),
   ]);
-  const nombres = ["descargos", "movimientos", "detalle órdenes", "órdenes", "materiales", "proveedores", "usuarios"];
+  const nombres = ["descargos", "movimientos", "detalle órdenes", "órdenes", "materiales", "proveedores", "usuarios", "roles"];
   console.log("  " + nombres.map((n, i) => `${b[i].count} ${n}`).join(" · "));
+}
+
+/** Catálogo de roles del sistema (mismos valores que MODULOS_POR_ROL en
+ *  src/lib/permisos.ts). Debe existir antes que los usuarios: su rol es una
+ *  llave foránea a roles.clave. */
+async function crearRoles() {
+  const roles = [
+    {
+      clave: "administrador",
+      nombre: "Administrador",
+      modulos: ["panel", "ordenes", "proveedores", "materiales", "gestion", "compras", "inventario", "reportes", "bitacora", "usuarios"],
+    },
+    {
+      clave: "sub_administrador",
+      nombre: "Responsable de compras",
+      modulos: ["panel", "ordenes", "proveedores", "materiales", "gestion", "compras", "inventario", "reportes"],
+    },
+    {
+      clave: "jefe_inmediato",
+      nombre: "Jefe inmediato",
+      modulos: ["panel", "ordenes", "proveedores", "materiales", "gestion", "compras", "reportes"],
+    },
+    {
+      clave: "responsable_gestion",
+      nombre: "Responsable de gestión",
+      modulos: ["panel", "ordenes", "gestion", "compras", "inventario", "reportes"],
+    },
+    {
+      clave: "responsable_solicitante",
+      nombre: "Responsable de solicitar",
+      modulos: ["panel", "ordenes", "proveedores", "materiales", "inventario"],
+    },
+  ];
+  for (const r of roles) {
+    await prisma.rol.upsert({ where: { clave: r.clave }, update: {}, create: { ...r, esSistema: true } });
+  }
+  return roles.length;
 }
 
 async function crearUsuarios() {
@@ -143,12 +181,12 @@ async function crearUsuarios() {
   const claveDemo = await bcrypt.hash("compras123", 10);
 
   const usuarios = [
-    { usuario: "admin", nombre: "Administrador del sistema", rol: "administrador" as const, claveHash: claveAdmin },
-    { usuario: "subadmin", nombre: "Sub Administrador de compras", rol: "sub_administrador" as const, claveHash: claveDemo },
+    { usuario: "admin", nombre: "Administrador del sistema", rol: "administrador", claveHash: claveAdmin },
+    { usuario: "subadmin", nombre: "Responsable de compras", rol: "sub_administrador", claveHash: claveDemo },
     // El jefe inmediato nace con gerencia asignada: sin área no vería ni
     // autorizaría las requisiciones de su dependencia.
-    { usuario: "jefe", nombre: "Jefe inmediato", rol: "jefe_inmediato" as const, area: "gerente mercadeo", claveHash: claveDemo },
-    { usuario: "compras", nombre: "Responsable de solicitar", rol: "responsable_solicitante" as const, claveHash: claveDemo },
+    { usuario: "jefe", nombre: "Jefe inmediato", rol: "jefe_inmediato", area: "gerente mercadeo", claveHash: claveDemo },
+    { usuario: "compras", nombre: "Responsable de solicitar", rol: "responsable_solicitante", claveHash: claveDemo },
   ];
   for (const u of usuarios) {
     await prisma.usuario.upsert({ where: { usuario: u.usuario }, update: {}, create: u });
@@ -191,6 +229,7 @@ async function main() {
     if (LIMPIAR) await limpiarBase();
     else console.log("\nSin --limpiar: solo se agrega lo que falte (no se borra nada).");
 
+    await crearRoles();
     await crearUsuarios();
   }
 

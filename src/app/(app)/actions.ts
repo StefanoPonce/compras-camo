@@ -9,9 +9,9 @@ import { prisma } from "@/lib/prisma";
 import { registrarMovimiento } from "@/lib/bitacora";
 import {
   puede,
-  rolValido,
+  claveDeRol,
+  MODULOS,
   MODULOS_DEL_ROL,
-  MODULOS_POR_ROL,
   MODULO_DE_PERMISO,
   puedeVerModulo,
   inventarioPropio,
@@ -52,7 +52,7 @@ async function sesionObligatoria() {
 
 async function exigirPermiso(permiso: Permiso) {
   const sesion = await sesionObligatoria();
-  if (!puede(sesion.user.rol, permiso)) {
+  if (!puede(sesion.user.rol, permiso, sesion.user.modulosPermitidos)) {
     throw new Error("Tu rol no tiene permiso para esta acción.");
   }
   const modulo = MODULO_DE_PERMISO[permiso];
@@ -68,7 +68,7 @@ async function exigirPermiso(permiso: Permiso) {
  *  visible solo uno de los dos. */
 async function exigirAlgunPermiso(permisos: Permiso[]) {
   const sesion = await sesionObligatoria();
-  const delRol = permisos.filter((permiso) => puede(sesion.user.rol, permiso));
+  const delRol = permisos.filter((permiso) => puede(sesion.user.rol, permiso, sesion.user.modulosPermitidos));
   if (!delRol.length) throw new Error("Tu rol no tiene permiso para esta acción.");
 
   const visible = delRol.some((permiso) => {
@@ -654,7 +654,7 @@ export async function resolverOrden(
  *  a verse "Pendiente a recibir" y a "Recibido" cuando el solicitante
  *  confirma todos sus productos (estadoVisibleDe). No toca el inventario: la
  *  recepción formal (nombre de quien recibe y suma a la existencia) la sigue
- *  registrando el sub administrador desde la requisición.
+ *  registrando el responsable de compras desde la requisición.
  *
  *  NOTA: hoy ninguna columna de la consolidación llama a esta acción: la
  *  ventana "Ver requisiciones" usa actualizarConteoRenglon(), que mueve UN
@@ -851,7 +851,7 @@ export async function actualizarConteoRenglon(
  *
  *  Es una marca por renglón: NO suma al inventario ni cambia el estado
  *  guardado de la requisición (la recepción formal la sigue registrando el
- *  sub administrador con "Registrar entrega"), pero de ella sale la etiqueta
+ *  responsable de compras con "Registrar entrega"), pero de ella sale la etiqueta
  *  que se muestra en pantalla: "Pendiente a recibir" mientras falte alguna
  *  confirmación y "Recibido" cuando la tengan todos los renglones
  *  (estadoVisibleDe, en src/lib/estado-gestion.ts). Puede marcarlo únicamente
@@ -1013,11 +1013,33 @@ export async function recibirOrden(id: number, recibioTxt: string) {
   revalidatePath("/");
 }
 
-function modulosDelFormulario(datos: FormData, rol: ReturnType<typeof rolValido>): string[] {
+/** Lee el rol que llega del formulario contra el catálogo real. Devuelve null
+ *  si no existe: así un valor viejo o inventado no crea usuarios sin rol. */
+async function rolDelFormulario(valor: unknown) {
+  const clave = String(valor ?? "").trim();
+  if (!clave) return null;
+  return prisma.rol.findUnique({ where: { clave }, select: { clave: true, nombre: true } });
+}
+
+function modulosDelFormulario(datos: FormData, rol: string): string[] {
   if (rol === "administrador") return [MODULOS_DEL_ROL];
 
+  // El administrador elige libremente entre los 10 módulos: ya no se recorta
+  // al alcance del rol. "usuarios" queda reservado al administrador.
   const elegidos = new Set(datos.getAll("modulos").map((valor) => String(valor)));
-  const modulos = MODULOS_POR_ROL[rol].filter((modulo) => modulo === "panel" || elegidos.has(modulo));
+  const modulos = MODULOS.map((m) => m.valor).filter(
+    (m) => m === "panel" || (m !== "usuarios" && elegidos.has(m)),
+  );
+  return modulos.includes("panel") ? modulos : ["panel", ...modulos];
+}
+
+/** Módulos de una plantilla de rol (Usuarios → Roles). Igual que en los
+ *  usuarios, el panel siempre va y Usuarios queda reservado al administrador. */
+function modulosDeRolDelFormulario(datos: FormData): string[] {
+  const elegidos = new Set(datos.getAll("modulos").map((valor) => String(valor)));
+  const modulos = MODULOS.map((m) => m.valor).filter(
+    (m) => m === "panel" || (m !== "usuarios" && elegidos.has(m)),
+  );
   return modulos.includes("panel") ? modulos : ["panel", ...modulos];
 }
 
@@ -1026,7 +1048,8 @@ export async function crearUsuario(_prev: EstadoForm, datos: FormData): Promise<
   const nombre = String(datos.get("nombre") || "").trim();
   const usuario = String(datos.get("usuario") || "").trim().toLowerCase();
   const clave = String(datos.get("clave") || "");
-  const rol = rolValido(datos.get("rol"));
+  const rolElegido = await rolDelFormulario(datos.get("rol"));
+  const rol = rolElegido?.clave ?? "";
   const modulosPermitidos = modulosDelFormulario(datos, rol);
   // Gerencia a la que pertenece la persona (catálogo de dependencias). De ahí
   // salen las requisiciones que verá y, si es jefe inmediato, las que puede
@@ -1034,6 +1057,7 @@ export async function crearUsuario(_prev: EstadoForm, datos: FormData): Promise<
   const area = normalizarDependencia(datos.get("area"));
 
   if (!nombre || !usuario) return { error: "El nombre y la cuenta son obligatorios." };
+  if (!rolElegido) return { error: "Elige un rol válido de la lista." };
   if (clave.length < 6) return { error: "La contraseña debe tener al menos 6 caracteres." };
   if (!esDependenciaValida(area)) {
     return { error: "El área (gerencia) debe ser una del catálogo. Elige una de la lista o déjala vacía." };
@@ -1066,7 +1090,7 @@ export async function crearUsuario(_prev: EstadoForm, datos: FormData): Promise<
     await registrarMovimiento({
       usuarioId: Number(sesion.user.id), modulo: "Usuarios", accion: "Creó usuario",
       detalle:
-        `${nombre} (${usuario}) con rol ${rol}` +
+        `${nombre} (${usuario}) con rol ${rolElegido.nombre}` +
         (area ? ` — área: ${textoDependencia(area)}` : " — sin área asignada") +
         ` — módulos: ${modulosPermitidos.join(", ") || "ninguno"}`,
     });
@@ -1082,7 +1106,8 @@ export async function editarUsuario(id: number, _prev: EstadoForm, datos: FormDa
   const sesion = await exigirPermiso("usuarios.gestionar");
   const nombre = String(datos.get("nombre") || "").trim();
   const usuario = String(datos.get("usuario") || "").trim().toLowerCase();
-  const rol = rolValido(datos.get("rol"));
+  const rolElegido = await rolDelFormulario(datos.get("rol"));
+  const rol = rolElegido?.clave ?? "";
   const modulosPermitidos = modulosDelFormulario(datos, rol);
   const clave = String(datos.get("clave") || "");
   // Cambiar de área lo hace el administrador desde aquí: es el único sitio
@@ -1090,6 +1115,7 @@ export async function editarUsuario(id: number, _prev: EstadoForm, datos: FormDa
   const area = normalizarDependencia(datos.get("area"));
   if (!nombre) return { error: "El nombre es obligatorio." };
   if (!usuario) return { error: "La cuenta de acceso es obligatoria." };
+  if (!rolElegido) return { error: "Elige un rol válido de la lista." };
   if (clave && clave.length < 6) return { error: "La contraseña debe tener al menos 6 caracteres." };
   if (!esDependenciaValida(area)) {
     return { error: "El área (gerencia) debe ser una del catálogo. Elige una de la lista o déjala vacía." };
@@ -1219,6 +1245,114 @@ export async function eliminarUsuario(_prev: EstadoForm, datos: FormData): Promi
   });
   revalidatePath("/usuarios");
   return { error: null, exito: `Usuario eliminado: ${usuario.nombre} (cuenta "${usuario.usuario}").` };
+}
+
+/* ------------------------- roles (Usuarios → Roles) ------------------------- */
+
+/** Crea un rol nuevo. La clave interna sale del nombre; los módulos marcados
+ *  son la plantilla que se precarga al crear un usuario con ese rol. */
+export async function crearRol(_prev: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const sesion = await exigirPermiso("usuarios.gestionar");
+  const nombre = String(datos.get("nombre") || "").replace(/\s+/g, " ").trim();
+
+  if (nombre.length < 2) return { error: "El nombre del rol es obligatorio." };
+
+  const roles = await prisma.rol.findMany({ select: { clave: true, nombre: true } });
+  if (roles.some((r) => r.nombre.toLowerCase() === nombre.toLowerCase())) {
+    return { error: `Ya existe un rol llamado "${nombre}". Usa otro nombre.` };
+  }
+
+  const clave = claveDeRol(nombre, roles.map((r) => r.clave));
+  const modulos = modulosDeRolDelFormulario(datos);
+
+  try {
+    await prisma.rol.create({ data: { clave, nombre, modulos, esSistema: false } });
+  } catch (e) {
+    return { error: mensajeSiEsDuplicado(e, { clave: "nombre" }) };
+  }
+
+  await registrarMovimiento({
+    usuarioId: Number(sesion.user.id), modulo: "Usuarios", accion: "Creó rol",
+    detalle: `${nombre} (${clave}) — módulos: ${modulos.join(", ") || "ninguno"}`,
+  });
+  revalidatePath("/usuarios");
+  revalidatePath("/usuarios/roles");
+  return { error: null, exito: `Rol creado: ${nombre}. Ya aparece al crear o editar un usuario.` };
+}
+
+/** Edita el nombre y los módulos plantilla de un rol. La clave no cambia, así
+ *  que los usuarios que lo tienen asignado conservan su acceso. */
+export async function editarRol(clave: string, _prev: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const sesion = await exigirPermiso("usuarios.gestionar");
+  const nombre = String(datos.get("nombre") || "").replace(/\s+/g, " ").trim();
+
+  if (nombre.length < 2) return { error: "El nombre del rol es obligatorio." };
+
+  const rol = await prisma.rol.findUnique({ where: { clave } });
+  if (!rol) return { error: "Ese rol ya no existe." };
+
+  const otros = await prisma.rol.findMany({
+    where: { clave: { not: clave } },
+    select: { nombre: true },
+  });
+  if (otros.some((r) => r.nombre.toLowerCase() === nombre.toLowerCase())) {
+    return { error: `Ya existe un rol llamado "${nombre}". Usa otro nombre.` };
+  }
+
+  // El rol Administrador conserva siempre el módulo Usuarios, aunque el panel
+  // lo muestre reservado: es la puerta para administrar las cuentas.
+  const modulos = modulosDeRolDelFormulario(datos);
+  if (clave === "administrador" && !modulos.includes("usuarios")) modulos.push("usuarios");
+
+  await prisma.rol.update({ where: { clave }, data: { nombre, modulos } });
+
+  await registrarMovimiento({
+    usuarioId: Number(sesion.user.id), modulo: "Usuarios", accion: "Editó rol",
+    detalle:
+      `${rol.nombre} → ${nombre}` +
+      ` — módulos: ${modulos.join(", ") || "ninguno"}`,
+  });
+  revalidatePath("/usuarios");
+  revalidatePath("/usuarios/roles");
+  redirect("/usuarios/roles");
+}
+
+/** Elimina un rol. Se bloquea si todavía hay usuarios con ese rol: primero hay
+ *  que cambiarlos de rol para no dejarlos sin acceso. */
+export async function eliminarRol(_prev: EstadoForm, datos: FormData): Promise<EstadoForm> {
+  const sesion = await exigirPermiso("usuarios.gestionar");
+  const clave = String(datos.get("clave") || "").trim();
+
+  if (!clave) return { error: "Rol no válido." };
+
+  const rol = await prisma.rol.findUnique({ where: { clave } });
+  if (!rol) return { error: "Ese rol ya no existe." };
+
+  const asignados = await prisma.usuario.count({ where: { rol: clave } });
+  if (asignados > 0) {
+    return {
+      error:
+        `No se puede eliminar el rol "${rol.nombre}": lo tienen ${asignados} usuario(s). ` +
+        `Cámbiales el rol desde Usuarios y vuelve a intentar.`,
+    };
+  }
+
+  try {
+    await prisma.rol.delete({ where: { clave } });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
+      return { error: "No se puede eliminar: todavía hay usuarios con ese rol." };
+    }
+    throw e;
+  }
+
+  await registrarMovimiento({
+    usuarioId: Number(sesion.user.id), modulo: "Usuarios", accion: "Eliminó rol",
+    detalle: `${rol.nombre} (${clave})`,
+  });
+  revalidatePath("/usuarios");
+  revalidatePath("/usuarios/roles");
+  return { error: null, exito: `Rol eliminado: ${rol.nombre}.` };
 }
 
 export async function descargarInventario(_prev: EstadoForm, datos: FormData): Promise<EstadoForm> {

@@ -18,15 +18,15 @@ export async function GET(request: Request) {
   if (!puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "reportes")) {
     return new Response("No autorizado", { status: 403 });
   }
-  if (!puede(sesion.user.rol, "reportes.ver")) return new Response("No autorizado", { status: 403 });
+  if (!puede(sesion.user.rol, "reportes.ver", sesion.user.modulosPermitidos)) return new Response("No autorizado", { status: 403 });
 
   const url = new URL(request.url);
   const desde = url.searchParams.get("desde") || primerDiaDelMes();
   const hasta = url.searchParams.get("hasta") || hoy();
   const estado = url.searchParams.get("estado") || "AR";
   const reporte = normalizarTipoReporte(url.searchParams.get("reporte"));
-  // "insumos" y "comprados" van con las mismas dos tablas (por material y por
-  // categoría); "gestionado" lleva las suyas (por estado y por proveedor).
+  // "comprados" va con las tablas por material y por categoría; "gestionado"
+  // lleva las suyas (por estado y por proveedor).
   const esPorMaterial = reporte !== "gestionado";
 
   const datos = await obtenerReporte({ desde, hasta, estado, tipo: reporte });
@@ -37,8 +37,7 @@ export async function GET(request: Request) {
   // Mismo orden que en pantalla: la primera tabla arriba, la segunda debajo.
   const principal = esPorMaterial
     ? {
-        tabla:
-          reporte === "comprados" ? "Compras realizadas por material" : "Insumos comprados por material",
+        tabla: "Compras realizadas por material",
         columnas: [
           { titulo: "Código", peso: 65 },
           { titulo: "Material", peso: 160 },

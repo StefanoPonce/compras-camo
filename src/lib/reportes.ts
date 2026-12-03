@@ -57,15 +57,18 @@ export type DatosReporte = {
 };
 
 /** Tipos de reporte del desplegable "Tipo de reporte" de /reportes.
- *  Los tres comparten el mismo período y el mismo filtro de estados; cambia
+ *  Los dos comparten el mismo período y el mismo filtro de estados; cambia
  *  QUÉ se cuenta en las tablas. */
-export const TIPOS_REPORTE = ["gestionado", "insumos", "comprados"] as const;
+export const TIPOS_REPORTE = ["gestionado", "comprados"] as const;
 
 export type TipoReporte = (typeof TIPOS_REPORTE)[number];
 
 /** Traduce el parámetro "reporte" de la URL a un tipo válido. Lo que no sea
- *  uno de los tres cae a "gestionado", que es lo que se ve por omisión. */
+ *  uno de los dos cae a "gestionado", que es lo que se ve por omisión.
+ *  "insumos" era el nombre viejo de "comprados": se conserva para que los
+ *  enlaces y reportes guardados con ese valor sigan abriendo lo mismo. */
 export function normalizarTipoReporte(reporte: string | null | undefined): TipoReporte {
+  if (reporte === "insumos") return "comprados";
   return (TIPOS_REPORTE as readonly string[]).includes(reporte ?? "")
     ? (reporte as TipoReporte)
     : "gestionado";
@@ -73,14 +76,12 @@ export function normalizarTipoReporte(reporte: string | null | undefined): TipoR
 
 /** Título del reporte, igual en pantalla, en el Excel y en el PDF. */
 export function tituloReporte(tipo: TipoReporte): string {
-  if (tipo === "insumos") return "Reporte de insumos comprados";
   if (tipo === "comprados") return "Reporte de compras realizadas";
   return "Reporte de gestión de compras";
 }
 
 /** Nombre corto del archivo descargado (sin fecha): reporte-compras-… */
 export function nombreArchivoReporte(tipo: TipoReporte): string {
-  if (tipo === "insumos") return "reporte-insumos";
   if (tipo === "comprados") return "reporte-compras";
   return "reporte-gestion";
 }
@@ -151,7 +152,6 @@ export function etiquetaFiltro(estadoParam: string | null | undefined): string {
  * `tipo` decide qué cuenta en las tablas:
  *
  *   "gestionado" → las requisiciones del período con lo que se pidió completo.
- *   "insumos"    → mismos datos, para mostrarlos por material y categoría.
  *   "comprados"  → solo lo que el módulo Compras ya registró como comprado:
  *                  las requisiciones sin unidades compradas no entran y cada
  *                  renglón aporta su cantidadComprada, no la que se pidió.

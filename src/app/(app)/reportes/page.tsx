@@ -13,14 +13,13 @@ export default async function Reportes({
 }: { searchParams: { desde?: string; hasta?: string; estado?: string; reporte?: string } }) {
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "reportes")) redirect("/");
-  if (!puede(sesion.user.rol, "reportes.ver")) redirect("/");
+  if (!puede(sesion.user.rol, "reportes.ver", sesion.user.modulosPermitidos)) redirect("/");
 
   const desde = searchParams.desde || primerDiaDelMes();
   const hasta = searchParams.hasta || hoy();
   const estadoParam = searchParams.estado || "AR";
   const reporte = normalizarTipoReporte(searchParams.reporte);
   const esGestionado = reporte === "gestionado";
-  const esComprados = reporte === "comprados";
 
   // El Excel y el PDF se arman con los mismos filtros que se están viendo en
   // pantalla: lo que se ve es lo que se baja.
@@ -61,14 +60,10 @@ export default async function Reportes({
             <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
               Visión de la gestión de compras: requisiciones por estado y materiales agrupados por proveedor, para el período que elijas.
             </p>
-          ) : esComprados ? (
+          ) : (
             <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
               Solo lo que el módulo Compras ya registró como comprado en el período: requisiciones que aportaron
               unidades compradas, contadas por material y por categoría.
-            </p>
-          ) : (
-            <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
-              Detalle de los insumos y materiales comprados en el período, por material y por categoría.
             </p>
           )}
         </div>
@@ -85,7 +80,6 @@ export default async function Reportes({
           <label className="block text-xs text-tinta2 mb-1">Tipo de reporte</label>
           <select className="campo-input" name="reporte" defaultValue={reporte}>
             <option value="gestionado">Gestionado</option>
-            <option value="insumos">Insumos comprados</option>
             <option value="comprados">Comprados</option>
           </select>
         </div>
@@ -169,13 +163,10 @@ export default async function Reportes({
         </>
       ) : (
         <>
-          {/* "Insumos comprados" y "Comprados" se leen igual (por material y
-              por categoría); cambian de dónde sale el número y cómo se llama
-              cada tabla. */}
           <div className="grid gap-3.5 mb-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px,1fr))" }}>
             <div className="tarjeta p-4">
               <div className="font-sora text-2xl font-semibold">{unidadesCompradas}</div>
-              <div className="text-sm text-tinta2 mt-1">{esComprados ? "Unidades ya compradas" : "Unidades compradas"}</div>
+              <div className="text-sm text-tinta2 mt-1">Unidades ya compradas</div>
             </div>
             <div className="tarjeta p-4">
               <div className="font-sora text-2xl font-semibold">{filasMaterial.length}</div>
@@ -188,7 +179,7 @@ export default async function Reportes({
           </div>
 
           <h3 className="text-base font-sora font-semibold mb-2.5">
-            {esComprados ? "Compras realizadas por material" : "Insumos comprados por material"}
+            Compras realizadas por material
           </h3>
           {filasMaterial.length ? (
             <div className="tarjeta overflow-x-auto mb-6">
@@ -215,9 +206,7 @@ export default async function Reportes({
             </div>
           ) : (
             <div className="tarjeta p-10 text-center text-tinta2 mb-6">
-              {esComprados
-                ? "No hay unidades compradas por el módulo Compras en ese período con ese filtro."
-                : "No hay insumos comprados en ese período con ese filtro."}
+              No hay unidades compradas por el módulo Compras en ese período con ese filtro.
             </div>
           )}
 

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { fechaHoraHN } from "@/lib/fechas";
 
 // Encabezado que solo aparece en el papel (la clase `solo-impresion` lo
 // esconde en pantalla y el CSS de impresión lo muestra). Va arriba del listado
@@ -21,9 +22,7 @@ export default function EncabezadoImpresion({
   filtros?: string;
   usuario?: string;
 }) {
-  const generado = new Date().toLocaleString("es-HN", {
-    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-  });
+  const generado = fechaHoraHN(new Date());
 
   return (
     <div className="solo-impresion mb-6">
