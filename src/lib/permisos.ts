@@ -106,7 +106,7 @@ export const MODULOS: { valor: Modulo; etiqueta: string; descripcion: string }[]
   { valor: "inventario", etiqueta: "Descargo de inventario", descripcion: "Salidas y descargos de bodega" },
   { valor: "reportes", etiqueta: "Reportes", descripcion: "Reportes de gestión y compras" },
   { valor: "bitacora", etiqueta: "Bitácora", descripcion: "Historial de movimientos del sistema" },
-  { valor: "usuarios", etiqueta: "Usuarios", descripcion: "Administración de usuarios y accesos" },
+  { valor: "usuarios", etiqueta: "Usuarios y roles", descripcion: "Administración de usuarios, roles y accesos" },
 ];
 
 /** Valor guardado cuando el usuario todavía usa los módulos de su rol. */
@@ -150,10 +150,9 @@ export function normalizarModulos(
     ? modulosDeRol(rol)
     : MODULOS.map((m) => m.valor).filter((modulo) => elegidos.has(modulo));
 
-  // El panel siempre está; y Usuarios solo lo tiene el administrador (es
-  // donde se reparten los módulos y se administran las cuentas).
-  const finales = lista.filter((modulo) => modulo !== "usuarios" || rol === "administrador");
-  return finales.includes("panel") ? finales : ["panel", ...finales];
+  // Se respeta tal como lo marcó el administrador, incluidos Panel y
+  // Usuarios y roles. Un administrador siempre conserva los 10 (ver arriba).
+  return lista;
 }
 
 export function puedeVerModulo(

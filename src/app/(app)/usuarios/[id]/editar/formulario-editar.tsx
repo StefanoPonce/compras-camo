@@ -19,13 +19,9 @@ type Usuario = {
 
 type RolOpcion = { clave: string; nombre: string; modulos: string[] };
 
-/** Módulos válidos de la plantilla del rol; el panel siempre va y Usuarios
- *  queda fuera porque solo lo administra el rol administrador. */
+/** Módulos válidos de la plantilla del rol, tal como se marcaron. */
 function modulosDe(rol: RolOpcion | undefined): Modulo[] {
-  const validos = MODULOS.map((m) => m.valor).filter(
-    (m) => m === "panel" || (m !== "usuarios" && !!rol?.modulos.includes(m)),
-  );
-  return validos.includes("panel") ? validos : ["panel", ...validos];
+  return MODULOS.map((m) => m.valor).filter((m) => !!rol?.modulos.includes(m));
 }
 
 function BotonGuardar() {
@@ -70,7 +66,6 @@ export default function FormularioEditarUsuario({ u, roles }: { u: Usuario; role
   }
 
   function alternarModulo(modulo: Modulo) {
-    if (modulo === "panel") return;
     setSeleccionados((actuales) =>
       actuales.includes(modulo) ? actuales.filter((valor) => valor !== modulo) : [...actuales, modulo]
     );

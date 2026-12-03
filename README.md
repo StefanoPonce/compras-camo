@@ -22,9 +22,9 @@ La matriz vive en un solo archivo: `src/lib/permisos.ts`. Todo el sistema
 
 El administrador también puede personalizar, por usuario, qué módulos del menú
 puede ver cada persona. El panel está disponible al crear o editar un usuario en
-**Usuarios**.
+**Usuarios y roles**.
 
-En **Usuarios → Roles** el administrador crea, edita y elimina roles. Un rol
+En **Usuarios y roles → Roles** el administrador crea, edita y elimina roles. Un rol
 guarda su nombre y los módulos que traerá por defecto; al crear o editar un
 usuario se precargan esos módulos y se pueden ajustar. Los roles nuevos reciben
 sus acciones de los módulos marcados. Un rol que todavía tenga usuarios
@@ -188,7 +188,7 @@ sesión.
 | `compras`  | `compras123` | Responsable de solicitar|
 
 Cambia estas contraseñas antes de entregar el sistema a la fundación,
-desde la sección **Usuarios** (solo visible para el administrador).
+desde la sección **Usuarios y roles** (solo visible para el administrador).
 
 ## 8. Estructura del proyecto
 

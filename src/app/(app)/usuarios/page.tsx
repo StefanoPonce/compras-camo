@@ -54,9 +54,9 @@ export default async function Usuarios({ searchParams }: { searchParams: { area?
     <>
       <h2 className="text-xl font-sora font-semibold">Usuarios</h2>
       <p className="text-tinta2 text-sm mt-1 mb-4 max-w-[62ch]">
-        Quién puede entrar al sistema y con qué permisos. Solo el administrador crea usuarios, da permisos y
-        resetea contraseñas; en el panel de cada usuario también puede decidir qué módulos verá y a qué
-        gerencia (área) pertenece, que es lo que define qué requisiciones ve y cuáles autoriza.
+        Quién puede entrar al sistema y con qué permisos. Aquí se crean las cuentas, se asignan roles y se
+        decide qué módulos verá cada persona y a qué gerencia (área) pertenece, que es lo que define qué
+        requisiciones ve y cuáles autoriza.
       </p>
 
       <TabsUsuarios activa="usuarios" />

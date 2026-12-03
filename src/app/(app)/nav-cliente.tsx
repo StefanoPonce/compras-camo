@@ -141,7 +141,7 @@ export default function NavCliente({
     { href: "/inventario", etiqueta: "Descargo de inventario", permiso: "inventario.descargar", modulo: "inventario", icono: "inventario" },
     { href: "/reportes", etiqueta: "Reportes", permiso: "reportes.ver", modulo: "reportes", icono: "reportes" },
     { href: "/bitacora", etiqueta: "Bitácora", permiso: "bitacora.ver", modulo: "bitacora", icono: "bitacora" },
-    { href: "/usuarios", etiqueta: "Usuarios", permiso: "usuarios.gestionar", modulo: "usuarios", icono: "usuarios" },
+    { href: "/usuarios", etiqueta: "Usuarios y roles", permiso: "usuarios.gestionar", modulo: "usuarios", icono: "usuarios" },
   ];
 
   const visibles = items.filter(

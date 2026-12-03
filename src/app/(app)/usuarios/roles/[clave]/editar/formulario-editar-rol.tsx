@@ -38,12 +38,9 @@ function Campo({
   );
 }
 
-/** Módulos guardados del rol, sin el reservado de Usuarios y con el panel fijo. */
+/** Módulos guardados del rol, tal como se marcaron (incluidos Panel y Usuarios). */
 function modulosIniciales(modulos: string[]): Modulo[] {
-  const validos = MODULOS.map((m) => m.valor).filter(
-    (m) => m === "panel" || (m !== "usuarios" && modulos.includes(m)),
-  );
-  return validos.includes("panel") ? validos : ["panel", ...validos];
+  return MODULOS.map((m) => m.valor).filter((m) => modulos.includes(m));
 }
 
 export default function FormularioEditarRol({ rol }: { rol: Rol }) {
@@ -52,7 +49,6 @@ export default function FormularioEditarRol({ rol }: { rol: Rol }) {
   const [seleccionados, setSeleccionados] = useState<Modulo[]>(() => modulosIniciales(rol.modulos));
 
   function alternarModulo(modulo: Modulo) {
-    if (modulo === "panel") return;
     setSeleccionados((actuales) =>
       actuales.includes(modulo) ? actuales.filter((valor) => valor !== modulo) : [...actuales, modulo]
     );

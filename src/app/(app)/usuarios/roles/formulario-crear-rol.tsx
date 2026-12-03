@@ -48,7 +48,6 @@ export default function FormularioCrearRol() {
   }, [estado]);
 
   function alternarModulo(modulo: Modulo) {
-    if (modulo === "panel") return;
     setSeleccionados((actuales) =>
       actuales.includes(modulo) ? actuales.filter((valor) => valor !== modulo) : [...actuales, modulo]
     );

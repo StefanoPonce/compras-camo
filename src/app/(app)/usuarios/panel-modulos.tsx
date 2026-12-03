@@ -23,15 +23,14 @@ export default function PanelModulos({ rol, seleccionados, onToggle, modo = "usu
       <p className="text-xs text-tinta2 mt-1 mb-3">
         {esRol ? (
           <>
-            Marca los módulos que se precargarán cuando se cree un usuario con este rol. Cada módulo
-            marcado concede todas sus acciones. El módulo <strong>Usuarios</strong> queda reservado al
-            administrador.
+            Marca libremente cuáles de los 10 módulos traerá este rol, incluidos Panel y
+            Usuarios y roles. Cada módulo marcado concede todas sus acciones.
           </>
         ) : (
           <>
             Marca libremente cuáles de los 10 módulos verá este usuario. Si
             marcas un módulo que su rol normalmente no tiene, el usuario también recibe las acciones de
-            ese módulo. El módulo <strong>Usuarios</strong> queda reservado al administrador.
+            ese módulo.
           </>
         )}
       </p>
@@ -40,15 +39,12 @@ export default function PanelModulos({ rol, seleccionados, onToggle, modo = "usu
           El administrador siempre conserva el acceso a todos los módulos para poder administrar los demás usuarios.
         </div>
       )}
-      <input type="hidden" name="modulos" value="panel" />
       <div className="grid sm:grid-cols-2 gap-2">
         {MODULOS.map((modulo) => {
-          // Usuarios es la puerta de administración de cuentas: solo el
-          // administrador puede tenerlo (y por eso solo él reparte módulos).
-          const reservado = modulo.valor === "usuarios" && !esAdministrador;
-          const bloqueado = esAdministrador || modulo.valor === "panel" || reservado;
-          const marcado =
-            esAdministrador || (!reservado && seleccionados.includes(modulo.valor));
+          // Todos los módulos se eligen libremente, también en un usuario.
+          // El administrador conserva el acceso total para no quedarse fuera.
+          const bloqueado = esAdministrador;
+          const marcado = esAdministrador || seleccionados.includes(modulo.valor);
           return (
             <label
               key={modulo.valor}

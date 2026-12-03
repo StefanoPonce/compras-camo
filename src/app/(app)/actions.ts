@@ -1024,23 +1024,17 @@ async function rolDelFormulario(valor: unknown) {
 function modulosDelFormulario(datos: FormData, rol: string): string[] {
   if (rol === "administrador") return [MODULOS_DEL_ROL];
 
-  // El administrador elige libremente entre los 10 módulos: ya no se recorta
-  // al alcance del rol. "usuarios" queda reservado al administrador.
+  // El administrador elige libremente entre los 10 módulos, incluidos Panel
+  // y Usuarios y roles. Si no marca ninguno, la cuenta queda sin módulos.
   const elegidos = new Set(datos.getAll("modulos").map((valor) => String(valor)));
-  const modulos = MODULOS.map((m) => m.valor).filter(
-    (m) => m === "panel" || (m !== "usuarios" && elegidos.has(m)),
-  );
-  return modulos.includes("panel") ? modulos : ["panel", ...modulos];
+  return MODULOS.map((m) => m.valor).filter((m) => elegidos.has(m));
 }
 
-/** Módulos de una plantilla de rol (Usuarios → Roles). Igual que en los
- *  usuarios, el panel siempre va y Usuarios queda reservado al administrador. */
+/** Módulos de una plantilla de rol (Usuarios y roles → Roles). Aquí se eligen
+ *  libremente los 10, incluidos Panel y Usuarios y roles. */
 function modulosDeRolDelFormulario(datos: FormData): string[] {
   const elegidos = new Set(datos.getAll("modulos").map((valor) => String(valor)));
-  const modulos = MODULOS.map((m) => m.valor).filter(
-    (m) => m === "panel" || (m !== "usuarios" && elegidos.has(m)),
-  );
-  return modulos.includes("panel") ? modulos : ["panel", ...modulos];
+  return MODULOS.map((m) => m.valor).filter((m) => elegidos.has(m));
 }
 
 export async function crearUsuario(_prev: EstadoForm, datos: FormData): Promise<EstadoForm> {

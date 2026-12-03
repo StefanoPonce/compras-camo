@@ -25,7 +25,24 @@ function Indicador({ n, t, alerta }: { n: string | number; t: string; alerta?: b
 
 export default async function Panel() {
   const sesion = await getServerSession(authOptions);
-  if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "panel")) redirect("/");
+  if (!sesion) redirect("/login");
+
+  // El panel se puede quitar desde Usuarios. En ese caso no se redirige a "/"
+  // (sería un bucle): se muestra un aviso y la persona usa el menú.
+  if (!puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "panel")) {
+    return (
+      <div className="tarjeta p-8 max-w-xl">
+        <h2 className="text-xl font-sora font-semibold">
+          Hola, {sesion.user.name || sesion.user.usuario}
+        </h2>
+        <p className="text-tinta2 text-sm mt-2">
+          Tu cuenta no tiene el módulo Panel. Usa el menú superior para entrar a los módulos que
+          tengas asignados.
+        </p>
+      </div>
+    );
+  }
+
   const veOrdenes = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "ordenes");
   const veProveedores = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "proveedores");
   const veMateriales = puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "materiales");
