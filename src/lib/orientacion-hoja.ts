@@ -1,9 +1,9 @@
 // Orientación de la hoja impresa de la requisición (/ordenes/[id]/requisicion).
 //
-// El usuario elige si la hoja sale HORIZONTAL (A4 apaisado, el formato que
-// siempre tuvo) o VERTICAL (A4 común). La elección vive en el navegador junto
-// a las columnas (localStorage) y viaja al PDF del servidor en ?orientacion=
-// para que el archivo salga igual a lo que se imprimió:
+// El usuario elige si la hoja sale HORIZONTAL (Carta apaisado, el formato que
+// siempre tuvo) o VERTICAL (Carta común). La elección vive en el navegador
+// junto a las columnas (localStorage) y viaja al PDF del servidor en
+// ?orientacion= para que el archivo salga igual a lo que se imprimió:
 //
 //   1. La página pinta la hoja y, con un <style> inyectado, manda el @page
 //      que corresponde (ver requisicion/hoja-requisicion.tsx).
@@ -18,8 +18,8 @@ export const CLAVE_ORIENTACION = "compras:orientacion-hoja";
 
 /** Rótulo de cada opción en el panel de la hoja. */
 export const ETIQUETAS_ORIENTACION: Record<Orientacion, string> = {
-  horizontal: "Horizontal (A4 apaisado)",
-  vertical: "Vertical (A4)",
+  horizontal: "Horizontal (Carta apaisado)",
+  vertical: "Vertical (Carta)",
 };
 
 /**

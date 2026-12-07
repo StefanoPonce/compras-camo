@@ -51,8 +51,8 @@ body {
 .tarjeta { @apply bg-superficie border border-borde rounded-xl shadow-sm; }
 
 /* Hoja de requisición: en pantalla, centrada y con el ancho usable de la
-   página. Vertical = ancho imprimible de A4 (≈ 703px); horizontal = ancho
-   de A4 apaisado (≈ 1100px), para que la hoja se vea ancha como el papel.
+   página. Vertical = ancho imprimible de Carta (≈ 703px); horizontal = ancho
+   de Carta apaisado (≈ 960px), para que la hoja se vea ancha como el papel.
    En impresión, globals.css las manda al 100% del papel (ver @media print). */
 .hoja-vertical { max-width: 703px; margin: 0 auto; }
 .hoja-vertical .tabla-hoja {
@@ -64,7 +64,7 @@ body {
   min-width: 0;
   overflow-wrap: break-word;
 }
-.hoja-horizontal { max-width: 1100px; margin: 0 auto; }
+.hoja-horizontal { max-width: 960px; margin: 0 auto; }
 
 /* Columna de acciones (Editar / Eliminar / Descargar): se queda pegada al
    borde derecho de la tabla, así los botones se ven siempre sin arrastrar

@@ -78,8 +78,8 @@ const TARJETA_PAD = 24; // padding p-8 (32px) de la tarjeta
 
 function geometria(o: Orientacion) {
   const vertical = o === "vertical";
-  const anchoPagina = vertical ? 595.28 : 841.89; // A4 / A4 apaisado
-  const altoPagina = vertical ? 841.89 : 595.28;
+  const anchoPagina = vertical ? 612 : 792; // Carta / Carta apaisado
+  const altoPagina = vertical ? 792 : 612;
   const anchoImp = anchoPagina - MARGEN * 2;
   // .tarjeta sobre max-w-3xl (768px) en horizontal; en vertical, a todo lo
   // que deja la página (lo que imprime .hoja-vertical en pantalla y papel).
