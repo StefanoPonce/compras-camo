@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { resolverOrden, recibirOrden } from "../../actions";
+import { useDialogos } from "../../dialogos";
 
 /** Botones de revisión: autorizar (aprobar/rechazar) y recibir.
  *  Cada grupo se muestra según el permiso que traiga el rol en sesión.
@@ -34,6 +35,7 @@ export default function BotonesOrden({
   const [recibio, setRecibio] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const router = useRouter();
+  const dialogos = useDialogos();
 
   // Qué se va a sumar al inventario, en una línea legible (con muchas
   // materias la lista completa no cabe en el mensaje).
@@ -41,17 +43,22 @@ export default function BotonesOrden({
     porContar.length > 6 ? `${porContar.slice(0, 6).join(", ")} +${porContar.length - 6} más` : porContar.join(", ");
 
   async function resolver(nuevo: "Aprobada" | "Rechazada") {
+    const { confirmar, avisar } = dialogos;
     if (nuevo === "Rechazada" && !comentario.trim()) {
-      alert("Escribe el motivo del rechazo antes de continuar.");
+      await avisar("Escribe el motivo del rechazo antes de continuar.", "Falta el motivo");
       return;
     }
     // Aprobar o rechaza deja rastro en la requisición y notifica al
     // solicitante, así que se pide confirmación antes de hacerlo.
-    const ok = window.confirm(
-      nuevo === "Rechazada"
-        ? `¿Seguro que quieres rechazar la requisición ${folio}?\n\nQuedará en estado Rechazada y el solicitante verá el motivo que escribiste.`
-        : `¿Seguro que quieres aprobar la requisición ${folio}?\n\nQuedará en estado Aprobada y desde ahí se podrá marcar como recibida.`
-    );
+    const ok = await confirmar({
+      titulo: nuevo === "Rechazada" ? "Rechazar requisición" : "Aprobar requisición",
+      mensaje:
+        nuevo === "Rechazada"
+          ? `¿Seguro que quieres rechazar la requisición ${folio}?\n\nQuedará en estado Rechazada y el solicitante verá el motivo que escribiste.`
+          : `¿Seguro que quieres aprobar la requisición ${folio}?\n\nQuedará en estado Aprobada y desde ahí se podrá marcar como recibida.`,
+      textoConfirmar: nuevo === "Rechazada" ? "Rechazar" : "Aprobar",
+      peligro: nuevo === "Rechazada",
+    });
     if (!ok) return;
     setOcupado(true);
     try {
@@ -60,37 +67,41 @@ export default function BotonesOrden({
       // área, jefe sin área asignada, ya revisada…): ese motivo es el que se
       // le muestra, en vez de un error genérico.
       if (resultado?.error) {
-        alert(resultado.error);
+        await avisar(resultado.error, "No se pudo actualizar");
         return;
       }
       router.refresh();
     } catch {
-      alert("No se pudo actualizar la requisición. Intenta de nuevo.");
+      await avisar("No se pudo actualizar la requisición. Intenta de nuevo.", "Error");
     } finally {
       setOcupado(false);
     }
   }
 
   async function recibir() {
+    const { confirmar, avisar } = dialogos;
     const nombre = recibio.trim();
     if (!nombre) {
-      alert("Escribe el nombre de quien recibió la entrega.");
+      await avisar("Escribe el nombre de quien recibió la entrega.", "Falta el nombre");
       return;
     }
-    const ok = window.confirm(
-      `¿Registrar la entrega de la requisición ${folio}?\n\nRecibió: ${nombre}\n\n` +
+    const ok = await confirmar({
+      titulo: "Registrar entrega",
+      mensaje:
+        `¿Registrar la entrega de la requisición ${folio}?\n\nRecibió: ${nombre}\n\n` +
         `Se sumarán al inventario ${porContar.length} producto(s): ${listaPorContar}.\n\n` +
         (pendientes > 0
           ? `Quedarán ${pendientes} material(es) pendiente de compra SIN sumar a la existencia y la requisición seguirá abierta.`
-          : `La requisición quedará como Recibida.`)
-    );
+          : `La requisición quedará como Recibida.`),
+      textoConfirmar: "Registrar entrega",
+    });
     if (!ok) return;
     setOcupado(true);
     try {
       await recibirOrden(id, nombre);
       router.refresh();
     } catch {
-      alert("No se pudo registrar la entrega. Intenta de nuevo.");
+      await avisar("No se pudo registrar la entrega. Intenta de nuevo.", "Error");
     } finally {
       setOcupado(false);
     }

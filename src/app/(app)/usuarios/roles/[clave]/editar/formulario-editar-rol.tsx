@@ -55,7 +55,7 @@ export default function FormularioEditarRol({ rol }: { rol: Rol }) {
   }
 
   return (
-    <form action={ejecutar} className="tarjeta p-5 grid gap-3.5">
+    <form action={ejecutar} className="tarjeta p-5 grid gap-3.5 w-full">
       {estado.error && <div className="bg-rojoclaro text-rojo text-sm px-3 py-2 rounded-lg">{estado.error}</div>}
       <div className="grid sm:grid-cols-2 gap-3.5">
         <Campo

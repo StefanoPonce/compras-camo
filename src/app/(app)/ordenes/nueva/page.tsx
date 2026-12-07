@@ -36,6 +36,9 @@ export default async function NuevaOrden() {
         accion={crearOrden}
         materiales={materiales}
         proveedores={proveedores}
+        // ¿Ve la columna Proveedor? Sale del permiso del usuario (Usuarios →
+        // "Campo Proveedor en requisiciones").
+        puedeProveedor={sesion.user.veCampoProveedor !== false}
         // La dependencia viene preseleccionada con la gerencia de la cuenta:
         // así la requisición nace en la gerencia de quien la pide y su jefe la
         // ve, pero el solicitante puede cambiarla en el desplegable si la

@@ -5,10 +5,14 @@ import { authOptions } from "@/lib/auth";
 import {
   obtenerConsolidacion,
   soloPendientes,
-  type GrupoConsolidado,
+  filtrarPorCategoria,
 } from "@/lib/consolidacion";
 import { puede, puedeVerModulo } from "@/lib/permisos";
 import TablaConsolidacion from "../gestion/tabla-consolidacion";
+import BotonExportarExcel from "../boton-exportar-excel";
+import BotonExportarPdf from "../boton-exportar-pdf";
+import BotonPdf from "../boton-pdf";
+import EncabezadoImpresion from "../encabezado-impresion";
 import FiltroCategoria from "./filtro-categoria";
 
 function numero(n: number) {
@@ -54,32 +58,9 @@ export default async function Compras({
   );
 
   // Se filtran los renglones por categoría; las requisiciones del encabezado
-  // quedan siendo solo las que aportan el material filtrado.
-  const filtrados: GrupoConsolidado[] = [];
-  for (const grupo of visibles) {
-    const items = grupo.items.filter(
-      (item) =>
-        (!categoria || item.material.categoria === categoria),
-    );
-    if (!items.length) continue;
-
-    const idsVistos = new Set<number>();
-    const ordenes = grupo.ordenes.filter((orden) => {
-      const aporta = items.some((item) =>
-        orden.items.some((renglon) => renglon.material.id === item.material.id),
-      );
-      if (!aporta || idsVistos.has(orden.id)) return false;
-      idsVistos.add(orden.id);
-      return true;
-    });
-
-    filtrados.push({
-      ...grupo,
-      items,
-      ordenes,
-      unidades: items.reduce((suma, item) => suma + item.cantidad, 0),
-    });
-  }
+  // quedan siendo solo las que aportan el material filtrado. La misma función
+  // alimenta las exportaciones para que Excel y PDF traigan lo que se ve.
+  const filtrados = filtrarPorCategoria(visibles, categoria);
 
   const totalMateriales = filtrados.reduce((suma, grupo) => suma + grupo.items.length, 0);
   const unidades = filtrados.reduce((suma, grupo) => suma + grupo.unidades, 0);
@@ -89,9 +70,24 @@ export default async function Compras({
     return `/compras?${p.toString()}`;
   };
 
+  // Mismos filtros que la pantalla: lo que se exporta es lo que se ve.
+  const exportarParams = new URLSearchParams();
+  if (categoria) exportarParams.set("categoria", categoria);
+  const exportarHref = `/compras/exportar?${exportarParams.toString()}`;
+  const exportarPdfHref = `/compras/exportar-pdf?${exportarParams.toString()}`;
+  const descripcionFiltro = `Requisiciones aprobadas${categoria ? ` · Categoría: ${categoria}` : ""}`;
+
   return (
     <>
-      <div className="flex items-start gap-3 flex-wrap mb-4">
+      {/* Encabezado que solo sale al imprimir o guardar como PDF, igual que
+          en Gestión: banner de CAMO, título y con qué filtro se generó. */}
+      <EncabezadoImpresion
+        titulo="Materiales por comprar"
+        descripcion={descripcionFiltro}
+        usuario={sesion.user.name || sesion.user.usuario}
+      />
+
+      <div className="flex items-start gap-3 flex-wrap mb-4 no-imprimir">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wide text-verde mb-1">Módulo de compras</div>
           <h2 className="text-xl font-sora font-semibold">Compras</h2>
@@ -100,19 +96,25 @@ export default async function Compras({
             <strong className="text-tinta">En proceso de compra</strong>. El botón{" "}
             <strong className="text-tinta">Ver requisiciones</strong> de cada fila abre la lista de quién pidió el
             material y allí anotas cuántas unidades ya se compraron a cada solicitante: al completarlas el material pasa
-            a <strong className="text-tinta">Entregado</strong>.
+            a <strong className="text-tinta">Comprado</strong>.
           </p>
+        </div>
+        <div className="ml-auto self-center flex gap-2 flex-wrap">
+          {/* Mismos botones y mismo orden que Gestión y Materiales. */}
+          <BotonExportarExcel href={exportarHref} />
+          <BotonExportarPdf href={exportarPdfHref} />
+          <BotonPdf texto="Imprimir" />
         </div>
       </div>
 
-      <div className="flex gap-2 flex-wrap items-center mb-4">
+      <div className="flex gap-2 flex-wrap items-center mb-4 no-imprimir">
         <span className="ml-auto">
           <FiltroCategoria categorias={categorias} valor={categoria} />
         </span>
       </div>
 
       <div
-        className="grid gap-3.5 mb-6"
+        className="grid gap-3.5 mb-6 no-imprimir"
         style={{ gridTemplateColumns: "repeat(auto-fit, minmax(175px,1fr))" }}
       >
         <Indicador valor={totalMateriales} texto="Materiales en la lista" />
@@ -126,7 +128,7 @@ export default async function Compras({
         <TablaConsolidacion grupos={filtrados} campo="comprada" />
       ) : (
         <div className="tarjeta p-10 text-center text-tinta2">
-          {grupos.length
+          {filtrados.length
             ? "No queda material pendiente de compra. Los materiales ya gestionados o comprados desaparecen de esta vista."
             : "No hay requisiciones aprobadas."}
         </div>

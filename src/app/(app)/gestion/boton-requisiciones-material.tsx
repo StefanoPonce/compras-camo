@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { actualizarConteoRenglon } from "../actions";
+import { useDialogos } from "../dialogos";
 import { CLASE_ESTADO, type EstadoVisible } from "@/lib/estado-gestion";
 
 export type RequisicionDelMaterial = {
@@ -58,12 +59,6 @@ function numero(n: number) {
   return n.toLocaleString("es-HN");
 }
 
-/** Desenfoca lo que esté activo para que un campo con valor tecleado mande su
- *  onBlur (que es donde se guarda) antes de que la ventana se desmonte. */
-function desenfocarCampo() {
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-}
-
 export default function BotonRequisicionesMaterial({ material, requisiciones, campo, titulo }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [ocupando, setOcupando] = useState<number | null>(null);
@@ -71,6 +66,7 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
   const boton = useRef<HTMLButtonElement>(null);
   const botonCerrar = useRef<HTMLButtonElement>(null);
   const router = useRouter();
+  const { avisar } = useDialogos();
 
   useEffect(() => {
     if (!abierto) return;
@@ -78,13 +74,9 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
     const elementoAnterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const overflowAnterior = document.body.style.overflow;
     const alPresionarTecla = (evento: KeyboardEvent) => {
-      // Si el foco está en un campo con un valor tecleado sin guardar, se
-      // desenfoca ANTES de cerrar: el onBlur es el que manda el valor, y si la
-      // ventana se desmonta primero ese número se perdería.
-      if (evento.key === "Escape") {
-        desenfocarCampo();
-        setAbierto(false);
-      }
+      // Solo cierra: los valores tecleados se guardan únicamente con el
+      // botón "Aplicar", así que cerrar con Esc no aplica nada.
+      if (evento.key === "Escape") setAbierto(false);
     };
 
     document.body.style.overflow = "hidden";
@@ -125,64 +117,32 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
    *  el que su fila deja de aparecer en la lista de este módulo (soloPendientes,
    *  en src/lib/consolidacion.ts), así que se dice antes de refrescar, que es
    *  cuando se va de la pantalla. */
-  function avisoMaterialResuelto() {
-    alert(
+  async function avisoMaterialResuelto() {
+    await avisar(
       `✓ Material completo\n\n` +
         `«${material.nombre}» (${material.codigo}) ya no tiene unidades pendientes: ` +
         `todas están gestionadas o compradas.\n\n` +
         `Por eso deja de aparecer en esta vista.`,
+      "Material completo",
     );
   }
 
-  /** Guarda lo que el encargado puso en el campo de UN solicitante. Va al
-   *  salir del campo o al pulsar Enter, para no mandar un valor a medias
-   *  mientras escribe. */
-  async function aplicar(req: RequisicionDelMaterial, texto: string) {
-    const valor = Math.round(Number(texto));
-    const registradas = registradasDe(req);
-    // Solo se evita reentrar en el MISMO renglón: guardar otro solicitante en
-    // paralelo no pisa nada, porque cada campo escribe su propio renglón.
-    if (req.bloqueo || ocupando === req.lineaId || !Number.isFinite(valor) || valor === registradas) return;
-
-    setOcupando(req.lineaId);
-    try {
-      const resultado = await actualizarConteoRenglon(campo, req.lineaId, valor);
-      if (resultado?.error) {
-        alert(resultado.error);
-        return;
-      }
-      if (resultado?.materialResuelto) {
-        // El material ya no tiene nada pendiente: su fila se acaba de ir de la
-        // vista, así que se le avisa al encargado en el momento exacto.
-        avisoMaterialResuelto();
-      } else if (typeof resultado?.aplicadas === "number" && resultado.aplicadas < valor) {
-        // El servidor recorta al tope del renglón; si dio menos de lo pedido se
-        // avisa en vez de dejar el campo diciendo algo que no quedó guardado.
-        alert(
-          `Solo se pudieron registrar ${resultado.aplicadas} de ${valor} unidad(es) para ${req.solicitante} (${req.folio}).\n\n` +
-            `Ya no queda espacio en ese renglón: las demás unidades no se pueden ` +
-            `${campo === "comprada" ? "comprar" : "gestionar"} otra vez.`,
-        );
-      }
-      router.refresh();
-    } catch {
-      alert(`No se pudo actualizar "${titulo}" para ${req.solicitante}. Intenta de nuevo.`);
-    } finally {
-      // Solo libera ESTE renglón: si otro estaba guardando en paralelo, sigue
-      // ocupado el suyo.
-      setOcupando((actual) => (actual === req.lineaId ? null : actual));
-    }
-  }
-
   /** Guarda TODOS los cambios de una vez al presionar el botón "Aplicar".
-   *  Recorre cada requisición y guarda los valores que hayan cambiado. */
+   *  Recorre cada requisición y guarda los valores que hayan cambiado.
+   *
+   *  Es el ÚNICO camino para guardar: ni al salir del campo ni al cerrar la
+   *  ventana se manda nada, así un clic en un espacio en blanco no aplica un
+   *  número que el usuario todavía no revisó. */
   async function aplicarTodos() {
     setGuardando(true);
     const cambios: Array<{ req: RequisicionDelMaterial; valor: number }> = [];
 
     // Recopilar todos los cambios pendientes
     for (const req of requisiciones) {
-      const textoActual = valores[req.lineaId] || "0";
+      const textoActual = valores[req.lineaId];
+      // Campo vacío = no se escribió nada: no se aplica, para que borrar el
+      // contenido a mano no se interprete como un 0.
+      if (textoActual === undefined || textoActual.trim() === "") continue;
       const valor = Math.round(Number(textoActual));
       const registradas = registradasDe(req);
 
@@ -191,9 +151,10 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
       // Validar que no exceda el tope
       const tope = topeDe(req);
       if (valor > tope) {
-        alert(
+        await avisar(
           `El valor para ${req.solicitante} (${req.folio}) excede el máximo permitido.\n\n` +
             `Puedes ingresar hasta ${Math.max(tope, 0)} unidades.`,
+          "Valor demasiado alto",
         );
         setGuardando(false);
         return;
@@ -212,19 +173,20 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
       try {
         const resultado = await actualizarConteoRenglon(campo, req.lineaId, valor);
         if (resultado?.error) {
-          alert(resultado.error);
+          await avisar(resultado.error, "No se pudo guardar");
           errores++;
           continue;
         }
         if (typeof resultado?.materialResuelto === "boolean") resuelto = resultado.materialResuelto;
         if (typeof resultado?.aplicadas === "number" && resultado.aplicadas < valor) {
-          alert(
+          await avisar(
             `Solo se pudieron registrar ${resultado.aplicadas} de ${valor} unidad(es) para ${req.solicitante} (${req.folio}).\n\n` +
               `Ya no queda espacio en ese renglón.`,
+            "Solo se registró una parte",
           );
         }
       } catch {
-        alert(`No se pudo actualizar "${titulo}" para ${req.solicitante}.`);
+        await avisar(`No se pudo actualizar "${titulo}" para ${req.solicitante}.`, "Error");
         errores++;
       } finally {
         setOcupando(null);
@@ -236,10 +198,10 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
     // El aviso va ANTES del refresh: al refrescar la fila completada desaparece
     // y la ventana se cierra sola.
     if (cambios.length === 0) {
-      alert("No hay cambios pendientes por aplicar.");
+      await avisar("No hay cambios pendientes por aplicar.", "Sin cambios");
     } else if (errores === 0) {
-      if (resuelto) avisoMaterialResuelto();
-      else alert(`✓ Se aplicaron ${cambios.length} cambio(s) correctamente.`);
+      if (resuelto) await avisoMaterialResuelto();
+      else await avisar(`✓ Se aplicaron ${cambios.length} cambio(s) correctamente.`, "Cambios aplicados");
     }
     router.refresh();
   }
@@ -266,10 +228,9 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
         <div
           className="no-imprimir fixed inset-0 z-[1000] flex items-center justify-center bg-tinta/90 p-3 backdrop-blur-sm sm:p-6"
           onMouseDown={(evento) => {
-            if (evento.target === evento.currentTarget) {
-              desenfocarCampo();
-              setAbierto(false);
-            }
+            // Clic en el fondo: solo cierra. Los valores tecleados no se
+            // aplican (eso lo decide el botón "Aplicar").
+            if (evento.target === evento.currentTarget) setAbierto(false);
           }}
         >
           <div
@@ -360,13 +321,6 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
                                 `${titulo} de ${req.solicitante} — máximo ${Math.max(tope, 0)} de ${req.cantidad}`
                               }
                               className="w-20 px-2 py-1 text-xs text-center border border-borde rounded-lg bg-superficie text-tinta disabled:opacity-60"
-                              onBlur={(evento) => aplicar(req, evento.target.value)}
-                              onKeyDown={(evento) => {
-                                if (evento.key === "Enter") {
-                                  evento.preventDefault();
-                                  aplicar(req, evento.currentTarget.value);
-                                }
-                              }}
                             />
                             {/* El otro contador no se puede ver desde aquí si
                                 no se le pone su propio campo, así que al menos
@@ -400,7 +354,8 @@ export default function BotonRequisicionesMaterial({ material, requisiciones, ca
 
             <div className="border-t border-borde px-4 py-3 flex items-center justify-between gap-3">
               <p className="text-xs text-tinta2">
-                Clic fuera de la ventana o presiona Esc para cerrar
+                Los cambios solo se guardan al pulsar <strong className="text-tinta">Aplicar</strong>. Clic
+                fuera de la ventana o Esc para cerrar sin aplicar.
               </p>
               <button
                 type="button"

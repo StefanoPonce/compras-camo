@@ -226,3 +226,42 @@ export function soloPendientes(grupos: GrupoConsolidado[]): GrupoConsolidado[] {
 
   return resultado;
 }
+
+/**
+ * Deja solo los materiales de la categoría indicada (cadena vacía = todas) y
+ * recorta cada grupo a las requisiciones que aportan esos materiales. Lo usan
+ * el módulo Compras y sus exportaciones para que el Excel/PDF traigan
+ * exactamente lo que se ve en pantalla.
+ */
+export function filtrarPorCategoria(
+  grupos: GrupoConsolidado[],
+  categoria: string,
+): GrupoConsolidado[] {
+  const buscada = categoria.trim();
+  if (!buscada) return grupos;
+
+  const resultado: GrupoConsolidado[] = [];
+  for (const grupo of grupos) {
+    const items = grupo.items.filter((item) => item.material.categoria === buscada);
+    if (!items.length) continue;
+
+    const idsVistos = new Set<number>();
+    const ordenes = grupo.ordenes.filter((orden) => {
+      const aporta = items.some((item) =>
+        orden.items.some((renglon) => renglon.material.id === item.material.id),
+      );
+      if (!aporta || idsVistos.has(orden.id)) return false;
+      idsVistos.add(orden.id);
+      return true;
+    });
+
+    resultado.push({
+      ...grupo,
+      items,
+      ordenes,
+      unidades: items.reduce((suma, item) => suma + item.cantidad, 0),
+    });
+  }
+
+  return resultado;
+}

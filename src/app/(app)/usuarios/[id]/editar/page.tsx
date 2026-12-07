@@ -19,7 +19,7 @@ export default async function EditarUsuario({ params }: { params: { id: string }
   ]);
 
   return (
-    <div className="max-w-2xl">
+    <div className="w-full">
       <h2 className="text-xl font-sora font-semibold mb-4">Editar usuario</h2>
       <p className="text-tinta2 text-sm mb-4">
         Deja la contraseña en blanco si no quieres cambiarla. La cuenta de acceso también se puede corregir.

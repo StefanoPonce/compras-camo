@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { editarUsuario } from "../../../actions";
-import { MODULOS, normalizarModulos, type Modulo, type Rol } from "@/lib/permisos";
+import { MODULOS, normalizarModulos, veCampoProveedor, type Modulo, type Rol } from "@/lib/permisos";
 import { DEPENDENCIAS } from "@/lib/dependencias";
 import PanelModulos from "../../panel-modulos";
+import PanelCampoProveedor from "../../panel-campo-proveedor";
 
 type Usuario = {
   id: number;
@@ -57,6 +58,9 @@ export default function FormularioEditarUsuario({ u, roles }: { u: Usuario; role
   const [estado, ejecutar] = useFormState(accion, { error: null });
   const [rol, setRol] = useState<Rol>(u.rol);
   const [seleccionados, setSeleccionados] = useState<Modulo[]>(() => normalizarModulos(u.modulosPermitidos, u.rol));
+  // ¿Ve el campo Proveedor en sus requisiciones? Se lee del valor guardado
+  // (el token SIN_CAMPO_PROVEEDOR dentro de modulosPermitidos).
+  const [verProveedor, setVerProveedor] = useState(() => veCampoProveedor(u.modulosPermitidos));
 
   // Al cambiar de rol se precargan los módulos plantilla de ese rol; el
   // administrador puede ajustarlos antes de guardar.
@@ -72,7 +76,7 @@ export default function FormularioEditarUsuario({ u, roles }: { u: Usuario; role
   }
 
   return (
-    <form action={ejecutar} className="tarjeta p-5 grid gap-3.5">
+    <form action={ejecutar} className="tarjeta p-5 grid gap-3.5 w-full">
       {estado.error && <div className="bg-rojoclaro text-rojo text-sm px-3 py-2 rounded-lg">{estado.error}</div>}
       <div className="grid sm:grid-cols-2 gap-3.5">
         <Campo name="nombre" etiqueta="Nombre completo *">
@@ -130,6 +134,11 @@ export default function FormularioEditarUsuario({ u, roles }: { u: Usuario; role
         </Campo>
       </div>
       <PanelModulos rol={rol} seleccionados={seleccionados} onToggle={alternarModulo} />
+      <PanelCampoProveedor
+        ver={verProveedor}
+        onCambio={setVerProveedor}
+        bloqueado={rol === "administrador"}
+      />
       <div className="flex gap-2 justify-end">
         <a href="/usuarios" className="btn-secundario">Cancelar</a>
         <BotonGuardar />

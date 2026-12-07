@@ -1,11 +1,14 @@
 // PDF de UNA requisición (/ordenes/[id]/requisicion).
 //
-// Reproduce la HOJA tal como sale con "Imprimir": A4 APAISADO con margen de
-// 12mm (lo que fija @page en globals.css), la tarjeta de 768px centrada con
-// su borde gris y su relleno de 32px, y la tabla con el mismo aspecto que le
-// da el navegador: cabecera en blanco con texto en negrita, letra de 14px,
-// relleno de 8x4px y los anchos de columna de la pantalla. Así el archivo
-// descargado se ve igual que el papel.
+// Reproduce la HOJA tal como sale con "Imprimir", en la ORIENTACIÓN que el
+// usuario eligió en la hoja (horizontal = A4 apaisado, el formato de siempre;
+// vertical = A4 común), con margen de 12mm (lo que fija @page) y la tarjeta
+// con su borde gris y su relleno de 32px: centrada de 768px en horizontal y
+// a todo el ancho útil en vertical (así la pinta globals.css con la clase
+// .hoja-vertical). La tabla sale con el mismo aspecto que le da el navegador:
+// cabecera en blanco con texto en negrita, letra de 14px, relleno de 8x4px y
+// los anchos de columna reescalados a la hoja. Así el archivo descargado se
+// ve igual que el papel, pase lo que pase con la orientación.
 //
 // Existe para que el botón "Exportar a PDF" descargue ese mismo documento
 // como archivo normal, sin depender del diálogo de impresión del navegador
@@ -14,19 +17,18 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from "pdf-lib";
 import { partir, seguro } from "@/lib/exportar-pdf";
+import {
+  anchosPdf,
+  valorDeColumna,
+  type DefColumnaRequisicion,
+  type RenglonHoja,
+} from "@/lib/columnas-requisicion";
+import type { Orientacion } from "@/lib/orientacion-hoja";
 
 /** Lo que se dibuja de cada renglón: ya traducido a texto (la ruta de
  *  descarga es la que traduce unidad, programa y dependencia, igual que
  *  hace la página, para que las dos digan lo mismo). */
-export type ItemRequisicionPdf = {
-  descripcion: string;
-  categoria: string;
-  codigo: string;
-  unidad: string;
-  cantidad: string;
-  programa: string;
-  proveedor: string;
-};
+export type ItemRequisicionPdf = RenglonHoja;
 
 export type DatosRequisicionPdf = {
   folio: string;
@@ -40,6 +42,13 @@ export type DatosRequisicionPdf = {
   solicitadoPor: { nombre: string; fecha: string };
   aprobadoPor: { nombre: string; fecha: string };
   recibidoPor: { nombre: string; fecha: string };
+  /** Columnas elegidas por el usuario (?columnas= de la URL), en su orden.
+   *  Son las mismas que imprime la pantalla, así que el archivo sale igual
+   *  a lo que se ve. */
+  columnas: DefColumnaRequisicion[];
+  /** Orientación elegida en la hoja (?orientacion= de la URL): manda el
+   *  tamaño de la página y cuánto ancho le queda a la tarjeta. */
+  orientacion: Orientacion;
   items: ItemRequisicionPdf[];
 };
 
@@ -50,45 +59,59 @@ const TINTA2 = rgb(0x5a / 255, 0x66 / 255, 0x61 / 255);
 const BORDE_TARJETA = rgb(0xb8 / 255, 0xc0 / 255, 0xb8 / 255);
 
 /* ------------------------------------------------------------------ *
- *  Geometría de la hoja impresa (globals.css @media print):
- *    @page { size: landscape; margin: 12mm }
+ *  Geometría de la hoja impresa (globals.css @media print + el <style>
+ *  que inyecta la página según la orientación elegida):
+ *    @page { size: A4 landscape|portrait; margin: 12mm }
  *    main  { margin/padding: 0 }  →  la tarjeta manda.
+ *
+ *  En HORIZONTAL todo queda como siempre: página de 841.89x595.28 y la
+ *  tarjeta de 768px (576pt) centrada. En VERTICAL la página se da vuelta
+ *  (595.28x841.89) y la tarjeta llena el ancho útil (globals.css le quita
+ *  el tope de max-w-3xl con la clase .hoja-vertical), así que todo lo que
+ *  cuelgue de estos números se recalcula solo: tabla, observaciones y
+ *  firmas se estrechan al nuevo ancho y las páginas siguen saliendo
+ *  completas porque la altura también cambió.
  * ------------------------------------------------------------------ */
-const ANCHO_PAGINA = 841.89; // A4 apaisado
-const ALTO_PAGINA = 595.28;
 const MARGEN = 34.02; // @page margin: 12mm
-const ANCHO_IMP = ANCHO_PAGINA - MARGEN * 2;
+const TARJETA_BORDE = 0.75; // borde 1px de .tarjeta
+const TARJETA_PAD = 24; // padding p-8 (32px) de la tarjeta
 
-// .tarjeta sobre max-w-3xl (768px): borde 1px + padding p-8 (32px).
-const TARJETA_ANCHO = 576;
-const TARJETA_BORDE = 0.75;
-const TARJETA_PAD = 24;
-const TARJETA_X = MARGEN + (ANCHO_IMP - TARJETA_ANCHO) / 2;
-const TARJETA_TOP = ALTO_PAGINA - MARGEN;
-const PISO = MARGEN + TARJETA_BORDE + TARJETA_PAD; // adónde llega el contenido
-const CONTENIDO_X = TARJETA_X + TARJETA_BORDE + TARJETA_PAD;
-const CONTENIDO_ANCHO = TARJETA_ANCHO - (TARJETA_BORDE + TARJETA_PAD) * 2;
-const CENTRO = TARJETA_X + TARJETA_ANCHO / 2;
+function geometria(o: Orientacion) {
+  const vertical = o === "vertical";
+  const anchoPagina = vertical ? 595.28 : 841.89; // A4 / A4 apaisado
+  const altoPagina = vertical ? 841.89 : 595.28;
+  const anchoImp = anchoPagina - MARGEN * 2;
+  // .tarjeta sobre max-w-3xl (768px) en horizontal; en vertical, a todo lo
+  // que deja la página (lo que imprime .hoja-vertical en pantalla y papel).
+  const tarjetaAncho = vertical ? anchoImp : 576;
+  const tarjetaX = MARGEN + (anchoImp - tarjetaAncho) / 2;
+  const tarjetaTop = altoPagina - MARGEN;
+  const contenidoX = tarjetaX + TARJETA_BORDE + TARJETA_PAD;
+  return {
+    anchoPagina,
+    altoPagina,
+    tarjetaAncho,
+    tarjetaX,
+    tarjetaTop,
+    /** Adónde llega el contenido por abajo (el piso de la tarjeta). */
+    piso: MARGEN + TARJETA_BORDE + TARJETA_PAD,
+    contenidoX,
+    contenidoAncho: tarjetaAncho - (TARJETA_BORDE + TARJETA_PAD) * 2,
+    centro: tarjetaX + tarjetaAncho / 2,
+  };
+}
 
 /* ------------------------------------------------------------------ *
  *  Tabla de materiales: las mismas medidas del navegador (text-sm =
  *  14px → 10.5pt, line-height 20px → 15pt, px-2 py-1 → 6x3pt, borde
- *  1px → 0.75pt). Los anchos son los de la pantalla; los que se dan por
- *  ancho fijo en la página (w-10, w-28, w-24, w-24, w-20) van tal cual y
- *  el resto lo reparte la tabla. Cabecera en BLANCO con texto en
- *  negrita: th sin clase, igual que en pantalla.
+ *  1px → 0.75pt). Los títulos y el ORDEN de las columnas salen de la
+ *  elección del usuario (?columnas=), que es la misma que pinta la
+ *  pantalla; los anchos se reescalan con anchosPdf para llenar el ancho
+ *  de la hoja pase lo que pase con la cantidad de columnas. Los que se
+ *  dan por ancho fijo en la página (w-10, w-28…) van tal cual en pantalla
+ *  y aquí se reparten igual de proporcional. Cabecera en BLANCO con texto
+ *  en negrita: th sin clase, igual que en pantalla.
  * ------------------------------------------------------------------ */
-const COLS: { titulo: string; ancho: number; alinear: "izq" | "centro" }[] = [
-  { titulo: "No.", ancho: 30, alinear: "centro" }, // w-10
-  { titulo: "Descripción del Artículo", ancho: 74, alinear: "izq" },
-  { titulo: "Categoría", ancho: 88, alinear: "izq" }, // w-28
-  { titulo: "Código", ancho: 60, alinear: "centro" }, // w-24
-  { titulo: "Unidad", ancho: 60, alinear: "centro" }, // w-24
-  { titulo: "Cantidad", ancho: 60, alinear: "centro" }, // w-20
-  { titulo: "Programa", ancho: 88, alinear: "izq" },
-  { titulo: "Proveedor", ancho: 66.5, alinear: "izq" },
-];
-
 const FUENTE_TABLA = 10.5; // text-sm (14px)
 const RENGLON = 15; // line-height 20px
 const PAD_X = 6; // px-2
@@ -125,6 +148,20 @@ async function cargarLogo(pdf: PDFDocument): Promise<{ imagen: PDFImage; ancho: 
 }
 
 export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<Uint8Array> {
+  // La página manda la medida: horizontal o vertical, según lo que eligió
+  // el usuario en la hoja (?orientacion= de la URL).
+  const {
+    anchoPagina: ANCHO_PAGINA,
+    altoPagina: ALTO_PAGINA,
+    tarjetaAncho: TARJETA_ANCHO,
+    tarjetaX: TARJETA_X,
+    tarjetaTop: TARJETA_TOP,
+    piso: PISO,
+    contenidoX: CONTENIDO_X,
+    contenidoAncho: CONTENIDO_ANCHO,
+    centro: CENTRO,
+  } = geometria(datos.orientacion);
+
   const pdf = await PDFDocument.create();
   pdf.setTitle(`Requisición ${datos.folio}`);
   pdf.setAuthor("Fundación CAMO");
@@ -173,7 +210,7 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
   centrado("Requisición de Productos y Materiales", 11, negrita);
   y -= 16;
   centrado(`Área de: ${datos.area || "—"}`, 10.5, normal);
-  y -= 24;
+  y -= 20;
 
   /* ---------------------------------------------------------------- *
    *  Dependencia / Fecha / Folio, con la raya debajo de cada valor
@@ -205,7 +242,7 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
 
   const fila2 = fila1 - ALTO_FILA_DATO;
   dato(CONTENIDO_X, "Folio:", X_VALOR1, datos.folio, FIN_VALOR1, fila2);
-  y = fila2 - 26;
+  y = fila2 - 22;
 
   /* ---------------------------------------------------------------- *
    *  Frase introductoria.
@@ -218,29 +255,41 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
     y -= 13;
     pagina.drawText(seguro(linea), { x: CONTENIDO_X, y, size: 10, font: normal, color: TINTA });
   }
-  y -= 10;
+  y -= 8;
 
   /* ---------------------------------------------------------------- *
    *  Tabla de materiales. Mismas medidas que el navegador; filas
    *  vacías al final para completar la hoja, como en el formato físico.
    * ---------------------------------------------------------------- */
-  const filas: string[][] = datos.items.map((it, i) => [
-    String(i + 1),
-    it.descripcion,
-    it.categoria,
-    it.codigo,
-    it.unidad,
-    it.cantidad,
-    it.programa,
-    it.proveedor,
-  ]);
-  for (let i = filas.length; i < 4; i++) filas.push(["", "", "", "", "", "", "", ""]);
+  const columnas = datos.columnas;
+  const ids = columnas.map((c) => c.id);
 
-  const anchos = COLS.map((c) => c.ancho);
-  const alineaciones = COLS.map((c) => c.alinear);
+  // Cada renglón ya trae TODAS las columnas con su texto (incluido el "No.",
+  // que armaron la página y la ruta); aquí solo se quedan las elegidas y en
+  // el orden en que el usuario las pidió.
+  const filas: string[][] = datos.items.map((it) => ids.map((id) => valorDeColumna(id, it)));
+
+  // Lo que va DESPUÉS de la tabla (observaciones y firmas) se mide antes de
+  // dibujarla: así el relleno de la hoja sabe cuánto espacio dejar libre y no
+  // empuja esos bloques a una segunda página.
+  const lineasObs = partir(datos.justificacion || "", CONTENIDO_ANCHO - 20, normal, 9.5);
+  const altoObs = Math.max(52, 18 + lineasObs.length * 12 + 12);
+
+  // Medidas "apretables" para intentar que la hoja quepa en UNA página
+  // cuando el contenido está cerca del borde: interlineado y letra de la
+  // tabla, y alto de los recuadros de firma. Se aprietan más abajo SOLO si
+  // hace falta (ver el ajuste después de definir altoDeFila).
+  let renglon = RENGLON;
+  let fuenteTabla = FUENTE_TABLA;
+  let altoArriba = 78;
+  let altoAbajo = 72;
+  let reservaFinal = altoObs + 12 + altoArriba + altoAbajo + 8;
+
+  const anchos = anchosPdf(ids, CONTENIDO_ANCHO);
+  const alineaciones = columnas.map((c) => c.alineacion);
 
   function lineasDe(texto: string, i: number, fuente: PDFFont): string[] {
-    return partir(texto, anchos[i] - PAD_X * 2, fuente, FUENTE_TABLA);
+    return partir(texto, anchos[i] - PAD_X * 2, fuente, fuenteTabla);
   }
 
   /** Alto de una fila: la que necesitan sus celdas partidas, con un mínimo
@@ -250,8 +299,37 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
     textos.forEach((t, i) => {
       renglones = Math.max(renglones, lineasDe(t, i, fuente).length);
     });
-    return Math.max(minimo, renglones * RENGLON + PAD_Y * 2);
+    return Math.max(minimo, renglones * renglon + PAD_Y * 2);
   }
+
+  // Ajuste a una página: se mide (sin dibujar) la tabla con el encabezado +
+  // observaciones + firmas. Si no cabe, se aprieta un paso; si aún no, otro
+  // más. Si de plano no cabe (requisición larga), se vuelve al tamaño normal
+  // y sigue en otra página: apretar sin ganar la página solo empeora la letra.
+  function alturaNecesaria(): number {
+    const altoCab = altoDeFila(columnas.map((c) => c.etiqueta), negrita, renglon + PAD_Y * 2);
+    const altoFilas = filas.reduce((a, t) => a + altoDeFila(t, normal, renglon + PAD_Y * 2), 0);
+    return altoCab + altoFilas + 12 + altoObs + 12 + altoArriba + altoAbajo + 8;
+  }
+  if (y - PISO < alturaNecesaria()) {
+    renglon = 13;
+    altoArriba = 68;
+    altoAbajo = 62;
+  }
+  if (y - PISO < alturaNecesaria()) {
+    renglon = 12;
+    fuenteTabla = 10;
+    altoArriba = 62;
+    altoAbajo = 60;
+  }
+  if (y - PISO < alturaNecesaria()) {
+    // No se ganó nada: se queda la hoja cómoda de siempre.
+    renglon = RENGLON;
+    fuenteTabla = FUENTE_TABLA;
+    altoArriba = 78;
+    altoAbajo = 72;
+  }
+  reservaFinal = altoObs + 12 + altoArriba + altoAbajo + 8;
 
   /** Bordes de la fila: verticales (incluidos los extremos) y horizontal
    *  inferior. La superior la dibuja la fila anterior o el cierre de la
@@ -274,13 +352,14 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
       const ancho = anchos[i];
       lineasDe(texto, i, fuente).forEach((linea, li) => {
         if (!linea) return;
-        const w = fuente.widthOfTextAtSize(linea, FUENTE_TABLA);
+        const w = fuente.widthOfTextAtSize(linea, fuenteTabla);
         let tx = x + PAD_X;
         if (alineaciones[i] === "centro") tx = x + (ancho - w) / 2;
+        else if (alineaciones[i] === "der") tx = x + ancho - PAD_X - w;
         pagina.drawText(linea, {
           x: tx,
-          y: y - PAD_Y - FUENTE_TABLA - li * RENGLON,
-          size: FUENTE_TABLA,
+          y: y - PAD_Y - fuenteTabla - li * renglon,
+          size: fuenteTabla,
           font: fuente,
           color: TINTA,
         });
@@ -293,8 +372,8 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
    *  blanca), con su propio borde. El navegador la repite en cada página
    *  cuando la tabla se parte; aquí se hace lo mismo. */
   function cabecera() {
-    const textos = COLS.map((c) => c.titulo);
-    const alto = altoDeFila(textos, negrita, RENGLON + PAD_Y * 2);
+    const textos = columnas.map((c) => c.etiqueta);
+    const alto = altoDeFila(textos, negrita, renglon + PAD_Y * 2);
     pagina.drawLine({
       start: { x: CONTENIDO_X, y },
       end: { x: CONTENIDO_X + CONTENIDO_ANCHO, y },
@@ -306,11 +385,10 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
     y -= alto;
   }
 
-  asegurar(RENGLON + PAD_Y * 2 + 4 * ALTO_VACIA);
+  asegurar(renglon + PAD_Y * 2 + ALTO_VACIA);
   cabecera();
   for (const textos of filas) {
-    const vacia = textos.every((t) => !t);
-    const alto = altoDeFila(textos, normal, vacia ? ALTO_VACIA : RENGLON + PAD_Y * 2);
+    const alto = altoDeFila(textos, normal, renglon + PAD_Y * 2);
     // Si no cabe, página nueva y se vuelve a poner la cabecera.
     if (y - alto < PISO) {
       nuevaPagina();
@@ -320,14 +398,20 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
     textoFila(textos, normal);
     y -= alto;
   }
-  y -= 16;
+  // Relleno de la hoja (filas vacías, como en el formato físico) SOLO si
+  // caben de verdad: se reserva primero el espacio de observaciones y firmas,
+  // así una hoja corta queda completa en UNA página en vez de partirse.
+  for (let i = filas.length; i < 4 && y - ALTO_VACIA - reservaFinal >= PISO; i++) {
+    bordesFila(ALTO_VACIA);
+    textoFila(ids.map(() => ""), normal);
+    y -= ALTO_VACIA;
+  }
+  y -= 12;
 
   /* ---------------------------------------------------------------- *
    *  Observaciones: recuadro con lo que escribió el solicitante.
    * ---------------------------------------------------------------- */
-  const lineasObs = partir(datos.justificacion || "", CONTENIDO_ANCHO - 20, normal, 9.5);
-  const altoObs = Math.max(52, 18 + lineasObs.length * 12 + 12);
-  asegurar(altoObs + 16);
+  asegurar(altoObs + 12);
   pagina.drawRectangle({
     x: CONTENIDO_X,
     y: y - altoObs,
@@ -348,35 +432,34 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
     pagina.drawText(seguro(linea), { x: CONTENIDO_X + 10, y: obs, size: 9.5, font: normal, color: TINTA });
     obs -= 12;
   }
-  y -= altoObs + 16;
+  y -= altoObs + 12;
 
   /* ---------------------------------------------------------------- *
    *  Firmas. Dos recuadros arriba (solicitante y quien resolvió) y uno
    *  a todo el ancho abajo (quien recibió el material).
    * ---------------------------------------------------------------- */
-  const ALTO_ARRIBA = 78;
-  const ALTO_ABAJO = 72;
-  asegurar(ALTO_ARRIBA + ALTO_ABAJO + 8);
+
+  asegurar(altoArriba + altoAbajo + 8);
 
   const mitad = CONTENIDO_ANCHO / 2;
 
-  function recuadro(x: number, yTop: number, ancho: number, alto: number) {
+  function recuadro(x: number, yTop: number, ancho: number, alto: number, borderWidth = 0.7) {
     pagina.drawRectangle({
       x,
       y: yTop - alto,
       width: ancho,
       height: alto,
       borderColor: TINTA,
-      borderWidth: 0.7,
+      borderWidth: borderWidth,
     });
   }
 
   const top1 = y;
   // Recuadro de arriba, partido en dos mitades con su raya al medio.
-  recuadro(CONTENIDO_X, top1, CONTENIDO_ANCHO, ALTO_ARRIBA);
+  recuadro(CONTENIDO_X, top1, CONTENIDO_ANCHO, altoArriba);
   pagina.drawLine({
     start: { x: CONTENIDO_X + mitad, y: top1 },
-    end: { x: CONTENIDO_X + mitad, y: top1 - ALTO_ARRIBA },
+    end: { x: CONTENIDO_X + mitad, y: top1 - altoArriba },
     thickness: 0.7,
     color: TINTA,
   });
@@ -417,8 +500,9 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
   renglonFirma(xDer, top1 - 58, etqFecha, datos.aprobadoPor.fecha);
 
   // Recuadro de abajo: a todo el ancho y con los renglones centrados.
-  const top2 = top1 - ALTO_ARRIBA;
-  recuadro(CONTENIDO_X, top2, CONTENIDO_ANCHO, ALTO_ABAJO);
+  // borderWidth: 0 para que no tenga línea visible (PDF de exportación limpio).
+  const top2 = top1 - altoArriba;
+  recuadro(CONTENIDO_X, top2, CONTENIDO_ANCHO, altoAbajo, 0);
   const xCentro = CONTENIDO_X + mitad; // centro exacto del recuadro
 
   /** Igual que renglonFirma, pero centrando el par etiqueta+valor. */
@@ -441,26 +525,16 @@ export async function crearRequisicionPdf(datos: DatosRequisicionPdf): Promise<U
   renglonCentrado(top2 - 40, "Nombre:", datos.recibidoPor.nombre);
   renglonCentrado(top2 - 58, "Fecha de entrega:", datos.recibidoPor.fecha);
 
-  y = top2 - ALTO_ABAJO;
+  y = top2 - altoAbajo;
 
   /* ---------------------------------------------------------------- *
-   *  Cierre: el borde de la tarjeta (se fragmenta página por página,
-   *  igual que en papel) y, si la hoja pasó de una página, el pie con
-   *  el folio para no perder de vista de qué requisición es cada hoja.
+   *  Cierre: el "pie" de la hoja (folio y número de página) y, si la
+   *  hoja pasó de una página, el pie con el folio para no perder de vista
+   *  de qué requisición es cada hoja.
    * ---------------------------------------------------------------- */
-  const bordeInferior = y - TARJETA_PAD - TARJETA_BORDE;
   const paginas = pdf.getPages();
   paginas.forEach((p, i) => {
-    const abajo = i === paginas.length - 1 ? bordeInferior : MARGEN;
-    p.drawLine({ start: { x: TARJETA_X, y: TARJETA_TOP }, end: { x: TARJETA_X, y: abajo }, thickness: TARJETA_BORDE, color: BORDE_TARJETA });
-    p.drawLine({ start: { x: TARJETA_X + TARJETA_ANCHO, y: TARJETA_TOP }, end: { x: TARJETA_X + TARJETA_ANCHO, y: abajo }, thickness: TARJETA_BORDE, color: BORDE_TARJETA });
-    if (i === 0) {
-      p.drawLine({ start: { x: TARJETA_X, y: TARJETA_TOP }, end: { x: TARJETA_X + TARJETA_ANCHO, y: TARJETA_TOP }, thickness: TARJETA_BORDE, color: BORDE_TARJETA });
-    }
-    if (i === paginas.length - 1) {
-      p.drawLine({ start: { x: TARJETA_X, y: bordeInferior }, end: { x: TARJETA_X + TARJETA_ANCHO, y: bordeInferior }, thickness: TARJETA_BORDE, color: BORDE_TARJETA });
-    }
-
+    const abajo = MARGEN;
     if (paginas.length > 1) {
       const texto = `${seguro(datos.folio)} · Página ${i + 1} de ${paginas.length}`;
       const w = normal.widthOfTextAtSize(texto, 8);

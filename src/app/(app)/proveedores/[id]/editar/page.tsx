@@ -13,7 +13,7 @@ export default async function EditarProveedor({ params }: { params: { id: string
   const p = await prisma.proveedor.findUniqueOrThrow({ where: { id: Number(params.id) } });
 
   return (
-    <div className="max-w-lg">
+    <div className="w-full">
       <h2 className="text-xl font-sora font-semibold mb-4">Editar proveedor</h2>
       <FormularioEditarProveedor p={p} />
     </div>

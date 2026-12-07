@@ -30,7 +30,7 @@ export default function FormularioEditarProveedor({ p }: { p: Proveedor }) {
   const [estado, ejecutar] = useFormState(accion, { error: null });
 
   return (
-    <form action={ejecutar} className="tarjeta p-5 grid gap-3.5">
+    <form action={ejecutar} className="tarjeta p-5 grid gap-3.5 w-full">
       {estado.error && <div className="bg-rojoclaro text-rojo text-sm px-3 py-2 rounded-lg">{estado.error}</div>}
       <Campo name="nombre" etiqueta="Nombre o razón social *">
         <input id="nombre" className="campo-input" name="nombre" defaultValue={p.nombre} required />

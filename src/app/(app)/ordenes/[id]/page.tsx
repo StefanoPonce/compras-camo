@@ -142,10 +142,10 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
   const estadoVisible = estadoVisibleDe(o.estado, o.items);
 
   return (
-    // Ancho amplio: la tabla de renglones tiene 10 columnas y en 672px
-    // (max-w-2xl) siempre terminaba desbordando y aparecía la barra de
-    // arrastre abajo.
-    <div className="max-w-5xl">
+    // Ancho completo: la tabla de renglones tiene 10 columnas y el cuadro se
+    // estira hasta el ancho disponible (el contenedor de la página ya pone el
+    // margen), así no queda espacio libre a la derecha.
+    <div className="w-full">
       <h2 className="text-xl font-sora font-semibold">
         Requisición <span className="font-mono">{o.folio}</span>
       </h2>

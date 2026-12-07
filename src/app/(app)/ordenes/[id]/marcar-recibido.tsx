@@ -15,6 +15,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { confirmarReciboProducto } from "../../actions";
+import { useDialogos } from "../../dialogos";
 
 type Props = {
   /** Renglón (detalle_orden) del producto. */
@@ -34,35 +35,42 @@ type Props = {
 export default function MarcarRecibido({ lineaId, material, confirmado, fecha, puedeMarcar }: Props) {
   const [ocupado, setOcupado] = useState(false);
   const router = useRouter();
+  const { confirmar, avisar } = useDialogos();
 
-  async function confirmar() {
-    const ok = window.confirm(
-      `¿Confirmar que ya recibiste "${material}"?\n\n` +
+  async function marcar() {
+    const ok = await confirmar({
+      titulo: "Confirmar recepción",
+      mensaje:
+        `¿Confirmar que ya recibiste "${material}"?\n\n` +
         `Es solo el registro de que te llegó: no modifica el inventario ni el estado guardado de la requisición.\n` +
         `Cuando confirmes todos los productos, la requisición se mostrará como "Recibido".\n\n` +
         `Esta confirmación es definitiva: una vez hecha no se puede deshacer.`,
-    );
+      textoConfirmar: "Sí, lo recibí",
+      peligro: true,
+    });
     if (!ok) return;
 
     setOcupado(true);
     try {
       const resultado = await confirmarReciboProducto(lineaId, true);
       if (resultado?.error) {
-        alert(resultado.error);
+        await avisar(resultado.error, "No se pudo guardar");
         return;
       }
       router.refresh();
     } catch {
-      alert("No se pudo guardar la confirmación. Intenta de nuevo.");
+      await avisar("No se pudo guardar la confirmación. Intenta de nuevo.", "Error");
     } finally {
       setOcupado(false);
     }
   }
 
-  // Ya confirmado: solo la etiqueta y la fecha. Sin botón de deshacer.
+  // Ya confirmado: la píldora y, DEBAJO, la fecha en que se confirmó. Sin
+  // botón de deshacer. La fecha va debajo y no al lado para que la columna
+  // "Recibido" no se ensanche con fechas largas.
   if (confirmado) {
     return (
-      <span className="inline-flex items-center gap-x-1.5 gap-y-1 flex-wrap">
+      <span className="inline-flex flex-col items-start gap-1">
         <span className="etiqueta et-recibido">Recibido</span>
         {fecha && <span className="text-xs text-tinta2 whitespace-nowrap">{fecha}</span>}
       </span>
@@ -72,7 +80,7 @@ export default function MarcarRecibido({ lineaId, material, confirmado, fecha, p
   if (!puedeMarcar) return <span className="text-xs text-tinta2">—</span>;
 
   return (
-    <button type="button" className="btn-secundario btn-chico" onClick={confirmar} disabled={ocupado}>
+    <button type="button" className="btn-secundario btn-chico" onClick={marcar} disabled={ocupado}>
       {ocupado ? "Guardando…" : "Marcar recibido"}
     </button>
   );

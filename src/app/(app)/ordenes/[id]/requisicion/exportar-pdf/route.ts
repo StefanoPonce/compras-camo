@@ -6,7 +6,14 @@ import { puedeVerModulo } from "@/lib/permisos";
 import { textoDependencia } from "@/lib/dependencias";
 import { textoPrograma } from "@/lib/programas";
 import { etiquetaUnidad } from "@/lib/unidades";
-import { reciboDeRequisicion } from "@/lib/estado-gestion";
+import {
+  esRequisicionAprobada,
+  estadoDeRenglonParaHoja,
+  reciboDeRequisicion,
+  requisicionTrabajada,
+} from "@/lib/estado-gestion";
+import { columnasDeUrl, type RenglonHoja } from "@/lib/columnas-requisicion";
+import { orientacionDe } from "@/lib/orientacion-hoja";
 import { crearRequisicionPdf, type DatosRequisicionPdf } from "@/lib/pdf-requisicion";
 
 export const runtime = "nodejs";
@@ -57,6 +64,22 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
   const esRechazada = o.estado === "Rechazada";
 
+  const url = new URL(request.url);
+
+  // Columnas que pidió el usuario (?columnas=, que manda la página desde su
+  // panel). Un enlace viejo sin parámetro saca el formato completo, igual que
+  // antes de que existiera el selector.
+  const columnas = columnasDeUrl(url.searchParams.get("columnas"));
+
+  // Orientación que eligió en la hoja (?orientacion=): fija el tamaño de la
+  // página (A4 apaisado o A4). Sin parámetro sale el formato de siempre.
+  const orientacion = orientacionDe(url.searchParams.get("orientacion"));
+
+  // Estado de compra de cada renglón: la misma columna "Estado" que imprime
+  // la pantalla, con la misma regla (ver estadoDeRenglonParaHoja).
+  const aprobada = esRequisicionAprobada(o.estado);
+  const trabajada = requisicionTrabajada(o.items);
+
   // Construimos el recuadro "Recibido por" con la misma regla que la página.
   const renglones = o.items.map((it) => ({
     estadoGestion: it.estadoGestion,
@@ -71,6 +94,20 @@ export async function GET(request: Request, { params }: { params: { id: string }
     },
     renglones,
   );
+
+  // Un renglón con TODAS las columnas ya traducidas: de ahí el PDF se queda
+  // con las elegidas y en el orden en que vinieron.
+  const items: RenglonHoja[] = o.items.map((it, i) => ({
+    no: String(i + 1),
+    descripcion: it.material.nombre,
+    categoria: it.material.categoria,
+    codigo: it.material.codigo,
+    unidad: etiquetaUnidad(it.unidad || it.material.unidad),
+    cantidad: String(it.cantidad),
+    programa: it.programa ? textoPrograma(it.programa) : "—",
+    proveedor: it.proveedor?.nombre || "—",
+    estado: estadoDeRenglonParaHoja(it, { trabajada, aprobada }),
+  }));
 
   const datos: DatosRequisicionPdf = {
     folio: o.folio,
@@ -91,15 +128,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
       nombre: nombreRecibio || "—",
       fecha: fechaEntrega ? fecha(fechaEntrega) : "—",
     },
-    items: o.items.map((it) => ({
-      descripcion: it.material.nombre,
-      categoria: it.material.categoria,
-      codigo: it.material.codigo,
-      unidad: etiquetaUnidad(it.unidad || it.material.unidad),
-      cantidad: String(it.cantidad),
-      programa: it.programa ? textoPrograma(it.programa) : "—",
-      proveedor: it.proveedor?.nombre || "—",
-    })),
+    columnas,
+    orientacion,
+    items,
   };
 
   const pdf = await crearRequisicionPdf(datos);

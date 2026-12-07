@@ -54,13 +54,15 @@ export default function AdjuntoRenglon({
   const quitandose = !nuevo && (quitar || !existente);
 
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
+    // justify-center: el botón queda centrado en su columna, igual que el
+    // encabezado "Adjuntar" de arriba.
+    <div className="flex items-center justify-center gap-1.5 flex-wrap">
       {existente && !quitar && !nuevo && (
         <a
           href={existente}
           target="_blank"
           rel="noreferrer"
-          className="etiqueta et-pendiente max-w-[120px] truncate"
+          className="etiqueta et-pendiente max-w-full truncate"
           title={`Abrir ${nombreExistente || "el adjunto"}`}
         >
           {nombreExistente || "adjunto"}
@@ -68,7 +70,7 @@ export default function AdjuntoRenglon({
       )}
 
       {nuevo && (
-        <span className="etiqueta et-aprobada max-w-[120px] truncate" title={nuevo}>
+        <span className="etiqueta et-aprobada max-w-full truncate" title={nuevo}>
           {nuevo}
         </span>
       )}
@@ -84,7 +86,7 @@ export default function AdjuntoRenglon({
 
       <button
         type="button"
-        className="btn-secundario btn-chico"
+        className="btn-secundario btn-chico shrink-0"
         onClick={() => inputRef.current?.click()}
         title={nombreArchivo ? "Adjuntar foto o documento a " + nombreArchivo : "Adjuntar foto o documento"}
       >

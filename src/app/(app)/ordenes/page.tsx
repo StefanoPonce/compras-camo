@@ -7,7 +7,7 @@ import { puede, puedeVerModulo } from "@/lib/permisos";
 import { textoPrograma } from "@/lib/programas";
 import { textoDependencia } from "@/lib/dependencias";
 import { alcanceRequisiciones, areaDe, veTodasLasAreas } from "@/lib/alcance-area";
-import { CLASE_CICLO, CLASE_ESTADO, ETIQUETAS_CICLO, estadoCompraDe, estadoVisibleDe } from "@/lib/estado-gestion";
+import { CLASE_COMPRA, CLASE_ESTADO, ETIQUETAS_COMPRA, estadoCompraDe, estadoVisibleDe } from "@/lib/estado-gestion";
 
 function fecha(d: Date) {
   return new Date(d).toLocaleDateString("es-HN", { day: "2-digit", month: "short", year: "numeric" });
@@ -106,9 +106,10 @@ export default async function Ordenes({ searchParams }: { searchParams: { estado
                 const programas = programasDe(o.items);
                 // Estado de compra: el ciclo de sus materiales (En proceso
                 // de gestión · gestionado · en proceso de compra ·
-                // entregado), con la misma regla que las filas de Gestión y
-                // Compras y que el detalle. Pero SOLO si ya fue aprobada:
-                // antes dice "Sin aprobar", porque nadie la ha tomado.
+                // comprado · gestionado y comprado), con la misma regla que
+                // las filas de Gestión y Compras y que el detalle. Pero SOLO
+                // si ya fue aprobada: antes dice "Sin aprobar", porque nadie
+                // la ha tomado.
                 const estadoCompra = estadoCompraDe(o.estado, o.items);
                 // Píldora del estado de la requisición: se calcula con sus
                 // renglones ("Pendiente a recibir" / "Recibido") en vez de
@@ -135,10 +136,11 @@ export default async function Ordenes({ searchParams }: { searchParams: { estado
                   <td><span className={"etiqueta " + CLASE_ESTADO[estadoVisible]}>{estadoVisible}</span></td>
                   {/* Estado de compra de la requisición: lo marcan Gestión
                       y Compras, pero solo desde que la aprueban; antes dice
-                      "Sin aprobar". */}
+                      "Sin aprobar". Si terminó con material de los DOS,
+                      dice "Gestionado y Comprado". */}
                   <td>
-                    <span className={"etiqueta " + CLASE_CICLO[estadoCompra]}>
-                      {ETIQUETAS_CICLO[estadoCompra]}
+                    <span className={"etiqueta " + CLASE_COMPRA[estadoCompra]}>
+                      {ETIQUETAS_COMPRA[estadoCompra]}
                     </span>
                   </td>
                   <td>

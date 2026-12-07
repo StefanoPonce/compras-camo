@@ -17,7 +17,7 @@ export default async function EditarMaterial({ params }: { params: { id: string 
   ]);
 
   return (
-    <div className="max-w-lg">
+    <div className="w-full">
       <h2 className="text-xl font-sora font-semibold mb-4">Editar material</h2>
       <FormularioEditarMaterial m={m} proveedores={proveedores} categorias={categorias.map((c) => c.categoria)} />
     </div>

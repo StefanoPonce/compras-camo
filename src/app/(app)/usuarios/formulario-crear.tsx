@@ -6,6 +6,7 @@ import { crearUsuario } from "../actions";
 import { MODULOS, type Modulo, type Rol } from "@/lib/permisos";
 import { DEPENDENCIAS } from "@/lib/dependencias";
 import PanelModulos from "./panel-modulos";
+import PanelCampoProveedor from "./panel-campo-proveedor";
 
 type RolOpcion = { clave: string; nombre: string; modulos: string[] };
 
@@ -46,6 +47,9 @@ export default function FormularioCrearUsuario({ roles }: { roles: RolOpcion[] }
   const inicial = roles.find((r) => r.clave === "responsable_solicitante") ?? roles[0];
   const [rol, setRol] = useState<Rol>(inicial?.clave ?? "");
   const [seleccionados, setSeleccionados] = useState<Modulo[]>(() => modulosDe(inicial));
+  // Campo "Proveedor" visible en las requisiciones de esta cuenta: por
+  // omisión sí, que es como ha sido siempre.
+  const [verProveedor, setVerProveedor] = useState(true);
   const formulario = useRef<HTMLFormElement>(null);
 
   // Tras crear un usuario, vacío los campos. Si no, quedarían los mismos
@@ -55,12 +59,16 @@ export default function FormularioCrearUsuario({ roles }: { roles: RolOpcion[] }
     formulario.current?.reset();
     setRol(inicial?.clave ?? "");
     setSeleccionados(modulosDe(inicial));
+    setVerProveedor(true);
   }, [estado, inicial]);
 
   // El rol trae sus módulos por defecto; el administrador los ajusta después.
   function cambiarRol(valor: string) {
     setRol(valor);
     setSeleccionados(modulosDe(roles.find((r) => r.clave === valor)));
+    // Al cambiar de rol se vuelve al valor por omisión: no arrastrar la
+    // casilla de otro rol (el administrador, además, siempre lo ve).
+    setVerProveedor(true);
   }
 
   function alternarModulo(modulo: Modulo) {
@@ -135,6 +143,11 @@ export default function FormularioCrearUsuario({ roles }: { roles: RolOpcion[] }
           />
         </Campo>
         <PanelModulos rol={rol} seleccionados={seleccionados} onToggle={alternarModulo} />
+        <PanelCampoProveedor
+          ver={verProveedor}
+          onCambio={setVerProveedor}
+          bloqueado={rol === "administrador"}
+        />
         <BotonGuardar />
       </form>
     </details>

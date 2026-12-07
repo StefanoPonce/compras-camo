@@ -6,7 +6,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { registrarMovimiento } from "@/lib/bitacora";
-import { nombreRol, normalizarModulos, type Rol } from "@/lib/permisos";
+import { nombreRol, normalizarModulos, veCampoProveedor, type Rol } from "@/lib/permisos";
 import {
   ERROR_SESION_INVALIDA,
   ERROR_USUARIO_EN_USO,
@@ -102,6 +102,10 @@ export const authOptions: NextAuthOptions = {
           // ve las de su propia área.
           area: encontrado.area,
           modulosPermitidos: normalizarModulos(encontrado.modulosPermitidos, encontrado.rol),
+          // Se calcula con el arreglo CRUDO: normalizarModulos() borra los
+          // tokens que no son módulos, así que el de "campo Proveedor" no
+          // sobreviviría si se leyera después.
+          veCampoProveedor: veCampoProveedor(encontrado.modulosPermitidos),
           sesionToken,
         };
       },
@@ -116,6 +120,7 @@ export const authOptions: NextAuthOptions = {
         token.rolNombre = user.rolNombre;
         token.area = user.area;
         token.modulosPermitidos = normalizarModulos(user.modulosPermitidos, user.rol);
+        token.veCampoProveedor = user.veCampoProveedor !== false;
         token.sesionToken = user.sesionToken;
         return token;
       }
@@ -191,6 +196,10 @@ export const authOptions: NextAuthOptions = {
       token.rolNombre = actual.rolInfo?.nombre ?? nombreRol(actual.rol);
       token.area = actual.area;
       token.modulosPermitidos = normalizarModulos(actual.modulosPermitidos, actual.rol);
+      // Se relee del arreglo crudo en CADA petición: si el administrador
+      // oculta o devuelve el campo Proveedor, el usuario lo nota sin cerrar
+      // sesión.
+      token.veCampoProveedor = veCampoProveedor(actual.modulosPermitidos);
       return token;
     },
 
@@ -205,6 +214,9 @@ export const authOptions: NextAuthOptions = {
         session.user.rolNombre = token.rolNombre ?? nombreRol(token.rol);
         session.user.area = token.area ?? null;
         session.user.modulosPermitidos = normalizarModulos(token.modulosPermitidos, token.rol);
+        // Un token viejo (sin el reclamo) conserva el comportamiento de
+        // siempre: el campo se ve.
+        session.user.veCampoProveedor = token.veCampoProveedor !== false;
       }
       return session;
     },

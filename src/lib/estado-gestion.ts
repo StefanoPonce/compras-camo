@@ -15,7 +15,7 @@
 //   En proceso de compra  → unidades sin resolver DESPUÉS de que la
 //                           requisición se empezó a trabajar: es lo que le
 //                           toca al módulo Compras.
-//   Entregado             → unidades que ya compró Compras. SÍ suman al
+//   Comprado              → unidades que ya compró Compras. SÍ suman al
 //                           inventario.
 //
 // Qué uno de los dos "en proceso" toca se decide por REQUISICIÓN
@@ -31,8 +31,9 @@
 //
 // El enum EstadoGestion (la columna estadoGestion) sigue siendo el RESUMEN
 // de los dos contadores, para los filtros y el inventario: "Pendiente"
-// mientras falte algo por resolver, "Entregado" si el renglón se resolvió con
-// unidades compradas y "Gestionado" si se resolvió solo con Gestión.
+// mientras falte algo por resolver, "Entregado" (que se muestra como
+// "Comprado") si el renglón se resolvió con unidades compradas y "Gestionado"
+// si se resolvió solo con Gestión.
 //
 // La requisición ya NO se cierra sola cuando se resuelven todos sus
 // renglones: se queda "Aprobada" y lo que se muestra en pantalla se calcula
@@ -48,7 +49,7 @@ export type { EstadoGestion };
 export const ETIQUETAS_GESTION: Record<EstadoGestion, string> = {
   Pendiente: "Pendiente de Compra",
   Gestionado: "Gestionado",
-  Entregado: "ENTREGADO",
+  Entregado: "COMPRADO",
 };
 
 /** Estados que maneja el módulo Gestión. La columna Estado ya no ofrece un
@@ -59,7 +60,8 @@ export const OPCIONES_GESTION: EstadoGestion[] = ["Pendiente", "Gestionado"];
 
 /** Estados que maneja el módulo Compras: hoy los mismos dos que en Gestión,
  *  pero con su propio contador (cantidadComprada), que deja el renglón en
- *  Entregado. "Entregado" como desplegable ya no se ofrece. */
+ *  Entregado (se muestra como "Comprado"). "Entregado" como desplegable ya no
+ *  se ofrece. */
 export const OPCIONES_COMPRA: EstadoGestion[] = ["Pendiente", "Gestionado"];
 
 /* ------------------------------------------------------------------ *
@@ -79,7 +81,7 @@ export const ETIQUETAS_CICLO: Record<EstadoCiclo, string> = {
   EnGestion: "En proceso de gestión",
   Gestionado: "Gestionado",
   EnCompra: "En proceso de compra",
-  Entregado: "Entregado",
+  Entregado: "Comprado",
 };
 
 /** Clase de la píldora del estado (ver .et-* en src/app/globals.css).
@@ -97,6 +99,18 @@ export const CLASE_CICLO: Record<EstadoCiclo, string> = {
  *  resolvió, al final lo que apenas empieza. "SinAprobar" cierra la lista
  *  porque ni siquiera ha arrancado. */
 export const ORDEN_CICLO: EstadoCiclo[] = ["Gestionado", "Entregado", "EnCompra", "EnGestion", "SinAprobar"];
+
+/** Nombres CORTOS para la columna "Estado" de la hoja impresa: la columna es
+ *  angosta y los nombres largos de ETIQUETAS_CICLO ("En proceso de gestión")
+ *  se parten a la mitad de la palabra. Cada estado va en su propio renglón
+ *  con su número a la par (ver estadoDeRenglonParaHoja). */
+export const ETIQUETAS_HOJA: Record<EstadoCiclo, string> = {
+  SinAprobar: "Sin aprobar",
+  EnGestion: "En gestión",
+  Gestionado: "Gestionado",
+  EnCompra: "En compra",
+  Entregado: "Comprado",
+};
 
 /** Mismo color que la píldora del estado, pero sin fondo: en el desglose la
  *  cifra va suelta debajo del total y un fondo la volvería ruidosa. */
@@ -255,21 +269,54 @@ export function esRequisicionAprobada(estado: EstadoOrden): boolean {
 }
 
 /**
- * Estado que se muestra en la lista de requisiciones (una sola píldora para
- * toda la requisición) y en el detalle.
+ * Lo que puede decir la píldora de la columna "Estado de compra" (una sola
+ * píldora para toda la requisición).
+ *
+ * Es el ciclo de unidades (EstadoCiclo) MÁS un caso que solo puede salir
+ * cuando la requisición entera ya se resolvió:
+ *
+ *   "Gestionado y Comprado" → terminó, pero una parte la resolvió Gestión y
+ *                             otra la compró Compras. Antes la píldora decía
+ *                             solo "Gestionado", lo que escondía el trabajo de
+ *                             Compras.
+ *
+ * Este tipo es SOLO de pantalla: las bolsas de unidades siguen siendo
+ * EstadoCiclo (CantidadesCiclo), que nunca lleva este valor.
+ */
+export type EstadoCompra = EstadoCiclo | "GestionadoYComprado";
+
+/** Nombre de cada estado de compra, para la píldora de la lista. */
+export const ETIQUETAS_COMPRA: Record<EstadoCompra, string> = {
+  ...ETIQUETAS_CICLO,
+  GestionadoYComprado: "Gestionado y Comprado",
+};
+
+/** Clase de la píldora de cada estado de compra (ver .et-* en globals.css). */
+export const CLASE_COMPRA: Record<EstadoCompra, string> = {
+  ...CLASE_CICLO,
+  GestionadoYComprado: "et-mixto",
+};
+
+/**
+ * Estado que se muestra en la columna "Estado de compra" de la lista de
+ * requisiciones (una sola píldora para toda la requisición). El detalle no lo
+ * usa: ahí el desglose ya dice cuántas unidades hay de cada cosa.
  *
  * Si todavía NO está aprobada la respuesta es "SinAprobar": nadie la ha
  * tomado en cuenta y "En proceso de gestión" haría creer lo contrario.
  *
  * Ya aprobada, manda el ciclo: "En proceso de gestión" si nadie la ha tocado
- * y "En proceso de compra" si ya se empezó a trabajar. Cuando ya no falta
- * nada se resuelve como las filas de Compras: Gestionado si algún renglón lo
- * está, Entregado solo si todo se compró.
+ * y "En proceso de compra" si ya se empezó a trabajar pero todavía falta
+ * material. Cuando ya NO falta nada, la píldora dice cómo se resolvió:
+ *
+ *   • todo con Gestión                    → "Gestionado"
+ *   • todo comprado por Compras           → "Comprado"
+ *   • una parte por cada uno              → "Gestionado y Comprado"
  */
 export function estadoDeRequisicion(
   renglones: Iterable<RenglonCiclo>,
   aprobada = true,
-): EstadoCiclo {
+): EstadoCompra {
   if (!aprobada) return "SinAprobar";
 
   const lista = [...renglones];
@@ -278,8 +325,15 @@ export function estadoDeRequisicion(
   const c = cantidadesDeRequisicion(lista, aprobada);
   if (c.EnGestion > 0) return "EnGestion";
   if (c.EnCompra > 0) return "EnCompra";
-  if (lista.some((r) => r.estadoGestion === "Gestionado")) return "Gestionado";
-  return "Entregado";
+
+  // Resuelta por completo: cuenta cómo se resolvió, con los contadores de cada
+  // renglón y, como respaldo (renglones viejos sin contador), con el estado
+  // guardado del renglón.
+  const gestionado = c.Gestionado > 0 || lista.some((r) => r.estadoGestion === "Gestionado");
+  const comprado = c.Entregado > 0 || lista.some((r) => r.estadoGestion === "Entregado");
+  if (gestionado && comprado) return "GestionadoYComprado";
+  if (comprado) return "Entregado";
+  return "Gestionado";
 }
 
 /**
@@ -289,8 +343,36 @@ export function estadoDeRequisicion(
  * Es la única regla que decide si el ciclo existe o no, así que la lista de
  * requisiciones, el detalle y la consolidación de Gestión dicen lo mismo.
  */
-export function estadoCompraDe(estado: EstadoOrden, renglones: Iterable<RenglonCiclo>): EstadoCiclo {
+export function estadoCompraDe(estado: EstadoOrden, renglones: Iterable<RenglonCiclo>): EstadoCompra {
   return estadoDeRequisicion(renglones, esRequisicionAprobada(estado));
+}
+
+/**
+ * Estado de UN renglón para la columna "Estado" de la hoja impresa.
+ *
+ * Devuelve el ciclo completo repartido en texto, UN ESTADO POR RENGLÓN, por
+ * ejemplo "Gestionado: 2\nComprado: 1", de modo que en el papel se lea,
+ * renglón por renglón, qué material ya se gestionó y cuál ya se compró, con
+ * su número a la par. Los estados en cero no se listan (nunca sale
+ * "Gestionado: 0").
+ *
+ * Los nombres son los CORTOS (ETIQUETAS_HOJA): la columna es angosta y los
+ * largos ("En proceso de gestión") se partirían a la mitad de la palabra.
+ *
+ * `trabajada` es el indicador de la REQUISICIÓN entera (ver
+ * requisicionTrabajada) y `aprobada` si esa requisición ya fue autorizada:
+ * sin aprobar no hay ciclo y el texto es "Sin aprobar".
+ */
+export function estadoDeRenglonParaHoja(
+  r: RenglonCiclo,
+  { trabajada, aprobada }: { trabajada: boolean; aprobada: boolean },
+): string {
+  if (!aprobada) return ETIQUETAS_CICLO.SinAprobar;
+  const c = cantidadesDeRenglon(r, trabajada, aprobada);
+  const partes = ORDEN_CICLO.filter((estado) => (c[estado] || 0) > 0).map(
+    (estado) => `${ETIQUETAS_HOJA[estado]}: ${c[estado] || 0}`,
+  );
+  return partes.join("\n") || ETIQUETAS_HOJA.EnGestion;
 }
 
 /* ------------------------------------------------------------------ *

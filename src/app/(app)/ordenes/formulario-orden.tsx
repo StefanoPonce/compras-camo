@@ -1,7 +1,8 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import type { EstadoForm } from "../actions";
+import { useDialogos } from "../dialogos";
 import ImagenMaterial from "../imagen-material";
 import AdjuntoRenglon from "./adjunto-renglon";
 import { PROGRAMAS } from "@/lib/programas";
@@ -63,6 +64,11 @@ type FormularioProps = {
    *  antes de que este dato fuera obligatorio. La dependencia ya es
    *  obligatoria en ambos casos (se elige en el desplegable). */
   exigirArea?: boolean;
+  /** ¿Muestra la columna "Proveedor" de cada renglón? Sale del permiso
+   *  `session.user.veCampoProveedor` (ver src/lib/permisos.ts): quien no lo
+   *  tiene ve el cuadro sin esa columna. Por omisión sí, para que una página
+   *  que no lo pase no cambie de aspecto. */
+  puedeProveedor?: boolean;
 };
 
 function lineaVacia(): LineaOrden {
@@ -138,8 +144,12 @@ function SelectPrograma({
   );
 }
 
-export default function FormularioOrden({ accion, materiales, proveedores, inicial, cancelarHref = "/ordenes", textoEnviar = "Enviar requisición", permitirBorrador = true, exigirArea = false }: FormularioProps) {
+export default function FormularioOrden({ accion, materiales, proveedores, inicial, cancelarHref = "/ordenes", textoEnviar = "Enviar requisición", permitirBorrador = true, exigirArea = false, puedeProveedor = true }: FormularioProps) {
   const [estado, envia] = useFormState(accion, { error: null });
+  const { confirmar } = useDialogos();
+  // Marca de que el usuario ya aceptó el envío y el formulario se está
+  // reenviando a propósito (ver confirmarEnvio).
+  const yaConfirmado = useRef(false);
   // Un borrador puede haberse guardado sin ningún material, y `[]` es
   // verdadero en JavaScript: sin el largo, una lista vacía dejaría la tabla
   // sin filas y no habría dónde escribir. Se cae a una fila en blanco.
@@ -215,8 +225,78 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
   // El proveedor es opcional: si ningún renglón lo trae, la requisición se
   // guarda sin él y en la consolidación sale en un grupo aparte.
 
+  // Columnas del cuadro: cuando el usuario no ve el campo Proveedor, la
+  // columna desaparece entera (encabezado y select) y el resto se recorre.
+  //
+  // Adjuntar va con ancho FIJO (112px): antes era "1.2fr" y se comía ~270px
+  // de la tarjeta para mostrar un botón de 67px, lo que dejaba un hueco enorme
+  // entre "Adjuntar" y la equis de quitar. Ese ancho ahora lo ganan Producto,
+  // Categoría y Programa.
+  const columnasRejilla = [
+    "40px",
+    "minmax(0, 2.4fr)",
+    "minmax(0, 1fr)",
+    "64px",
+    "92px",
+    "minmax(0, 1.3fr)",
+    ...(puedeProveedor ? ["minmax(0, 1fr)"] : []),
+    "112px",
+    "30px",
+  ].join(" ");
+
+  // Solo el envío definitivo pide confirmación. "Guardar borrador" no, porque
+  // no bloquea la requisición ni exige completar todo.
+  //
+  // La confirmación ya no es una ventana del navegador (que frenaba el envío
+  // sola): hay que cortarlo en el momento y volver a mandarlo cuando el
+  // usuario acepte. requestSubmit vuelve a disparar el envío con el MISMO
+  // botón, así que el servidor recibe "intento=enviar" igual que en un clic
+  // normal y los botones siguen mostrando "Enviando…".
+  async function confirmarEnvio(e: FormEvent<HTMLFormElement>) {
+    // Segunda pasada: el usuario ya aceptó, se deja enviar sin volver a preguntar.
+    if (yaConfirmado.current) {
+      yaConfirmado.current = false;
+      return;
+    }
+
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (submitter?.value === "borrador") return;
+
+    const form = e.currentTarget;
+    const detalle = elegidos === 1 ? "1 material" : `${elegidos} materiales`;
+    const esEnvio = textoEnviar.toLocaleLowerCase("es").includes("enviar");
+    const pregunta = esEnvio
+      ? "¿Seguro que quieres enviar esta requisición?"
+      : "¿Seguro que quieres guardar los cambios de esta requisición?";
+    const nota = esEnvio
+      ? "Una vez enviada no se podrá editar a menos que sea rechazada."
+      : "Al guardar, la requisición vuelve a revisión con los materiales actualizados.";
+
+    e.preventDefault();
+    const ok = await confirmar({
+      titulo: esEnvio ? "Enviar requisición" : "Guardar cambios",
+      mensaje:
+        `${pregunta}\n\n` +
+        `Materiales: ${detalle} (${unidades} unidad(es) en total).\n\n` +
+        nota,
+      textoConfirmar: esEnvio ? "Enviar requisición" : "Guardar",
+    });
+    if (!ok) return;
+
+    yaConfirmado.current = true;
+    try {
+      if (submitter) form.requestSubmit(submitter);
+      else form.requestSubmit();
+    } catch {
+      // Si el formulario ya no está en la página (o el navegador no admite
+      // requestSubmit) se libera la marca, para no saltarse la próxima
+      // confirmación.
+      yaConfirmado.current = false;
+    }
+  }
+
   return (
-    <form action={envia} className="tarjeta p-5 grid gap-4 max-w-6xl">
+    <form action={envia} onSubmit={confirmarEnvio} className="tarjeta p-5 grid gap-3.5 w-full">
       {estado.error && <div className="bg-rojoclaro text-rojo text-sm px-3 py-2 rounded-lg">{estado.error}</div>}
 
       <div className="grid sm:grid-cols-2 gap-3.5">
@@ -265,9 +345,10 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
         <label className="block text-sm text-tinta2 mb-1.5 font-medium">Productos y materiales</label>
         <p className="text-xs text-tinta2 mb-2">
           Elige cada producto o material de la lista; su categoría y unidad se llenan solos. Elige el programa al que
-          se carga cada material: una misma requisición puede llevar materiales de programas distintos. El proveedor
-          es opcional. En la columna <strong>Adjuntar</strong>, después del proveedor, puedes subir una foto o un
-          documento (PDF, hasta 8 MB) de ese material.
+          se carga cada material: una misma requisición puede llevar materiales de programas distintos.
+          {puedeProveedor && " El proveedor es opcional."} En la columna <strong>Adjuntar</strong>
+          {puedeProveedor ? ", después del proveedor, " : " "}puedes subir una foto o un documento (PDF, hasta 8 MB)
+          de ese material.
         </p>
 
         {/* Todo el cuadro entra en la tarjeta sin arrastre horizontal: las
@@ -277,7 +358,7 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
             después de Proveedor. */}
         <div
           className="rejilla-renglon grid gap-x-2 gap-y-1.5 mb-1.5 items-center"
-          style={{ gridTemplateColumns: "40px minmax(0, 2fr) minmax(0, 0.95fr) 64px 92px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.2fr) 30px" }}
+          style={{ gridTemplateColumns: columnasRejilla }}
         >
           <div className="text-xs text-tinta2 font-semibold">Imagen</div>
           <div className="text-xs text-tinta2 font-semibold">Producto / material</div>
@@ -285,8 +366,10 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
           <div className="text-xs text-tinta2 font-semibold text-right">Cant.</div>
           <div className="text-xs text-tinta2 font-semibold">Unidad</div>
           <div className="text-xs text-tinta2 font-semibold">Programa</div>
-          <div className="text-xs text-tinta2 font-semibold">Proveedor</div>
-          <div className="text-xs text-tinta2 font-semibold">Adjuntar</div>
+          {puedeProveedor && <div className="text-xs text-tinta2 font-semibold">Proveedor</div>}
+          {/* Encabezado centrado: el botón de abajo va centrado en su columna
+              para que quede alineado con su texto. */}
+          <div className="text-xs text-tinta2 font-semibold text-center">Adjuntar</div>
           <div></div>
 
           {lineas.map((l, i) => (
@@ -335,15 +418,17 @@ export default function FormularioOrden({ accion, materiales, proveedores, inici
                 id={"programa-" + i}
               />
 
-              <select
-                className="campo-input"
-                name="proveedorId"
-                value={l.proveedorId === "" ? "" : String(l.proveedorId)}
-                onChange={(e) => cambiar(i, { proveedorId: e.target.value === "" ? "" : Number(e.target.value) })}
-              >
-                <option value="">Elige proveedor (opcional)…</option>
-                {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
+              {puedeProveedor && (
+                <select
+                  className="campo-input"
+                  name="proveedorId"
+                  value={l.proveedorId === "" ? "" : String(l.proveedorId)}
+                  onChange={(e) => cambiar(i, { proveedorId: e.target.value === "" ? "" : Number(e.target.value) })}
+                >
+                  <option value="">Elige proveedor (opcional)…</option>
+                  {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              )}
 
               {/* Subir la foto o el documento del material, después del proveedor. */}
               <AdjuntoRenglon

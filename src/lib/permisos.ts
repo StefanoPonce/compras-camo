@@ -112,6 +112,25 @@ export const MODULOS: { valor: Modulo; etiqueta: string; descripcion: string }[]
 /** Valor guardado cuando el usuario todavía usa los módulos de su rol. */
 export const MODULOS_DEL_ROL = "__rol__" as const;
 
+/** Token que se guarda en `Usuario.modulosPermitidos` para QUITARLE el campo
+ *  "Proveedor" del formulario de requisiciones a un usuario concreto.
+ *
+ *  No es un módulo: `normalizarModulos()` lo filtra contra MODULOS, así que no
+ *  aparece en el menú ni otorga acciones. Solo lo leen `veCampoProveedor()` y
+ *  el JWT (ver src/lib/auth.ts), que lo convierte en `session.user.veCampoProveedor`.
+ *
+ *  Se guarda como negación para que el comportamiento por omisión siga siendo
+ *  el de siempre: cualquier usuario SIN el token ve el campo, y el
+ *  administrador lo oculta desde Usuarios cuando desmarca la casilla. */
+export const SIN_CAMPO_PROVEEDOR = "sin_campo_proveedor";
+
+/** ¿Este usuario ve el campo "Proveedor" al crear o editar una requisición?
+ *  `modulos` es el arreglo CRUDO de la base (modulosPermitidos), porque ahí
+ *  vive el token; el de la sesión ya viene filtrado. */
+export function veCampoProveedor(modulos: readonly string[] | null | undefined): boolean {
+  return !(modulos ?? []).includes(SIN_CAMPO_PROVEEDOR);
+}
+
 /** Módulos que cada rol trae POR DEFECTO al crear un usuario. El administrador
  *  puede luego quitar o agregar cualquiera de los 10 desde Usuarios; esta
  *  lista solo precarga el panel. */

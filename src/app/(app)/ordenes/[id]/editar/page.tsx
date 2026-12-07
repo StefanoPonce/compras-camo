@@ -82,6 +82,9 @@ export default async function EditarOrden({ params }: { params: { id: string } }
         accion={editarOrden.bind(null, id)}
         materiales={materiales}
         proveedores={proveedores}
+        // ¿Ve la columna Proveedor? Sale del permiso del usuario (Usuarios →
+        // "Campo Proveedor en requisiciones").
+        puedeProveedor={sesion.user.veCampoProveedor !== false}
         inicial={{ dependencia: o.dependencia || "", area: o.area || "", lugar: o.lugar || "", justificacion: o.justificacion || "", lineas }}
         cancelarHref={`/ordenes/${id}`}
         // Un borrador todavía no se ha enviado: ese botón lo envía por primera

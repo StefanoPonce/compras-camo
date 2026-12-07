@@ -40,8 +40,31 @@ body {
 .et-borrador { @apply bg-superficie2 text-tinta2 border border-borde; }
 /* Píldora neutra para la variante de un producto (4X8, 150 ml, BOTE…) */
 .et-variante { @apply bg-superficie2 text-tinta border border-borde; }
+/* "Gestionado y Comprado": requisición terminada cuyos materiales salieron
+   por los DOS caminos. Un solo color (verde azulado) para que se distinga
+   tanto de "Gestionado" (azul) como de "Comprado" (verde). */
+.et-mixto {
+  background: #E0F0EF;
+  color: #0F5F5A;
+}
 
 .tarjeta { @apply bg-superficie border border-borde rounded-xl shadow-sm; }
+
+/* Hoja de requisición: en pantalla, centrada y con el ancho usable de la
+   página. Vertical = ancho imprimible de A4 (≈ 703px); horizontal = ancho
+   de A4 apaisado (≈ 1100px), para que la hoja se vea ancha como el papel.
+   En impresión, globals.css las manda al 100% del papel (ver @media print). */
+.hoja-vertical { max-width: 703px; margin: 0 auto; }
+.hoja-vertical .tabla-hoja {
+  table-layout: auto;
+  width: 100%;
+}
+.hoja-vertical .tabla-hoja th,
+.hoja-vertical .tabla-hoja td {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.hoja-horizontal { max-width: 1100px; margin: 0 auto; }
 
 /* Columna de acciones (Editar / Eliminar / Descargar): se queda pegada al
    borde derecho de la tabla, así los botones se ven siempre sin arrastrar
@@ -77,7 +100,10 @@ body {
 /* Impresión / "Guardar como PDF" del navegador: se usa en /reportes */
 .solo-impresion { display: none; }
 @media print {
-  @page { size: landscape; margin: 12mm; }
+  /* Nota: el tamaño de página (size: A4 portrait|landscape) lo manda el
+     <style> que inyecta la hoja de requisición según lo que elija el usuario
+     (Horizontal / Vertical). Aquí no fijamos size para no contradecirlo. */
+  @page { margin: 12mm; }
 
   html, body {
     width: 100% !important;
@@ -104,8 +130,50 @@ body {
 
   .tarjeta {
     box-shadow: none !important;
-    border-color: #B8C0B8 !important;
+    border: none !important;
     border-radius: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  /* La hoja de requisición ocupa el papel completo, en cualquier orientación
+     (la orientación real la fija el <style> que inyecta la página). */
+  .hoja-vertical,
+  .hoja-horizontal {
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+
+  /* La hoja se aprieta al imprimir para que el contenido normal quepa en UNA
+     página (el PDF hace su propio ajuste equivalente al medir). */
+  .hoja-vertical .mb-6,
+  .hoja-horizontal .mb-6,
+  .hoja-vertical .mb-5,
+  .hoja-horizontal .mb-5,
+  .hoja-vertical .mb-8,
+  .hoja-horizontal .mb-8 {
+    margin-bottom: 6px !important;
+  }
+  /* La tabla de la hoja no choque entre columnas al imprimir */
+  .hoja-vertical .tabla-hoja,
+  .hoja-horizontal .tabla-hoja {
+    table-layout: auto;
+    width: 100% !important;
+  }
+  .hoja-vertical .tabla-hoja th,
+  .hoja-vertical .tabla-hoja td,
+  .hoja-horizontal .tabla-hoja th,
+  .hoja-horizontal .tabla-hoja td {
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+    padding: 2px 4px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    white-space: normal !important;
   }
 
   .overflow-x-auto {

@@ -7,11 +7,14 @@ import { textoPrograma } from "@/lib/programas";
 import { textoDependencia } from "@/lib/dependencias";
 import { veLaRequisicion } from "@/lib/alcance-area";
 import { etiquetaUnidad } from "@/lib/unidades";
-import { reciboDeRequisicion } from "@/lib/estado-gestion";
-import ImagenLogo from "./imagen-logo";
-import BotonExportarPdf from "../../../boton-exportar-pdf";
-import BotonPdf from "../../../boton-pdf";
-import Link from "next/link";
+import {
+  esRequisicionAprobada,
+  estadoDeRenglonParaHoja,
+  reciboDeRequisicion,
+  requisicionTrabajada,
+} from "@/lib/estado-gestion";
+import type { RenglonHoja } from "@/lib/columnas-requisicion";
+import HojaRequisicion, { type DatosHoja } from "./hoja-requisicion";
 
 function fecha(d: Date) {
   return new Date(d).toLocaleDateString("es-HN", { day: "2-digit", month: "long", year: "numeric" });
@@ -46,147 +49,65 @@ export default async function Requisicion({ params }: { params: { id: string } }
   // requisición: "Aprobado por" o "Rechazado por".
   const esRechazada = o.estado === "Rechazada";
 
-  return (
-    <div className="max-w-3xl mx-auto">
-      {/* Los botones de esta fila no se imprimen: en papel solo va la hoja.
-          "Exportar a PDF" baja el archivo armado en el servidor (igual que
-          en Materiales) e "Imprimir" abre el diálogo del navegador.
-          "Regresar" devuelve a la requisición de la que se vino. */}
-      <div className="flex items-center justify-between gap-2 flex-wrap mb-4 no-imprimir">
-        <Link href={`/ordenes/${o.id}`} className="btn-secundario">
-          Regresar
-        </Link>
-        <div className="flex gap-2 flex-wrap">
-          <BotonExportarPdf href={`/ordenes/${o.id}/requisicion/exportar-pdf`} />
-          <BotonPdf texto="Imprimir" />
-        </div>
-      </div>
+  // Estado de compra de CADA renglón, para la columna "Estado" de la tabla:
+  // renglón por renglón, qué material ya se gestionó y cuál ya se compró.
+  // `trabajada` es de la requisición entera (ver requisicionTrabajada) y
+  // `aprobada` decide si hay ciclo o si la píldora dice "Sin aprobar".
+  const aprobada = esRequisicionAprobada(o.estado);
+  const trabajada = requisicionTrabajada(o.items);
 
-      {/* A partir de aquí, todo está pensado para verse igual en pantalla
-          y al imprimir — imita la hoja física de requisición. */}
-      <div className="tarjeta p-8">
-        <div className="text-center mb-6">
-          <ImagenLogo />
-          <h1 className="font-sora text-xl font-semibold">Fundación CAMO - Honduras</h1>
-          <p className="text-sm font-medium mt-3">Requisición de Productos y Materiales</p>
-          {/* El área que el usuario escribió, visible bajo el nombre de la fundación. */}
-          <p className="text-sm mt-2">Área de: <span className="font-medium">{o.area || "—"}</span></p>
-        </div>
+  // Todo ya traducido a texto: la hoja es un componente del navegador y aquí
+  // solo se le pasa lo que hay que pintar (ver hoja-requisicion.tsx).
+  const items: RenglonHoja[] = o.items.map((it, i) => ({
+    no: String(i + 1),
+    descripcion: it.material.nombre,
+    categoria: it.material.categoria,
+    codigo: it.material.codigo,
+    unidad: etiquetaUnidad(it.unidad || it.material.unidad),
+    cantidad: String(it.cantidad),
+    programa: it.programa ? textoPrograma(it.programa) : "—",
+    proveedor: it.proveedor?.nombre || "—",
+    estado: estadoDeRenglonParaHoja(it, { trabajada, aprobada }),
+  }));
 
-        <table className="w-full text-sm mb-5">
-          <tbody>
-            <tr>
-              <td className="py-1 pr-2 font-medium whitespace-nowrap">Dependencia:</td>
-              <td className="py-1 border-b border-tinta">{textoDependencia(o.dependencia) || "—"}</td>
-              <td className="py-1 pl-4 pr-2 font-medium whitespace-nowrap">Fecha:</td>
-              <td className="py-1 border-b border-tinta">{fecha(o.fecha)}</td>
-            </tr>
-            <tr>
-              <td className="py-1 pr-2 font-medium whitespace-nowrap">Folio:</td>
-              <td className="py-1 border-b border-tinta font-mono">{o.folio}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <p className="text-sm mb-2">Lista de productos, materiales, suministros, equipo médico, útiles de oficina u otros solicitados:</p>
-
-        <table className="w-full text-sm border border-tinta mb-4" style={{ borderCollapse: "collapse" }}>
-          <thead>
-            <tr>
-              <th className="border border-tinta px-2 py-1 w-10">No.</th>
-              <th className="border border-tinta px-2 py-1 text-left">Descripción del Artículo</th>
-              <th className="border border-tinta px-2 py-1 text-left w-28">Categoría</th>
-              <th className="border border-tinta px-2 py-1 w-24">Código</th>
-              <th className="border border-tinta px-2 py-1 w-24">Unidad</th>
-              <th className="border border-tinta px-2 py-1 w-20">Cantidad</th>
-              <th className="border border-tinta px-2 py-1 text-left">Programa</th>
-              <th className="border border-tinta px-2 py-1 text-left">Proveedor</th>
-            </tr>
-          </thead>
-          <tbody>
-            {o.items.map((it, i) => (
-              <tr key={it.id}>
-                <td className="border border-tinta px-2 py-1 text-center">{i + 1}</td>
-                <td className="border border-tinta px-2 py-1">{it.material.nombre}</td>
-                <td className="border border-tinta px-2 py-1">{it.material.categoria}</td>
-                <td className="border border-tinta px-2 py-1 text-center font-mono">{it.material.codigo}</td>
-                <td className="border border-tinta px-2 py-1 text-center">{etiquetaUnidad(it.unidad || it.material.unidad)}</td>
-                <td className="border border-tinta px-2 py-1 text-center">{it.cantidad}</td>
-                <td className="border border-tinta px-2 py-1">{it.programa ? textoPrograma(it.programa) : "—"}</td>
-                <td className="border border-tinta px-2 py-1">{it.proveedor?.nombre || "—"}</td>
-              </tr>
-            ))}
-            {/* filas vacías para completar la hoja, como en el formato físico */}
-            {Array.from({ length: Math.max(0, 4 - o.items.length) }).map((_, i) => (
-              <tr key={"vacia" + i}>
-                <td className="border border-tinta px-2 py-3">&nbsp;</td>
-                <td className="border border-tinta px-2 py-3"></td>
-                <td className="border border-tinta px-2 py-3"></td>
-                <td className="border border-tinta px-2 py-3"></td>
-                <td className="border border-tinta px-2 py-3"></td>
-                <td className="border border-tinta px-2 py-3"></td>
-                <td className="border border-tinta px-2 py-3"></td>
-                <td className="border border-tinta px-2 py-3"></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div className="border border-tinta p-2.5 mb-8 min-h-[52px]">
-          <p className="text-xs font-medium mb-1">Observaciones:</p>
-          <p className="text-sm">{o.justificacion}</p>
-        </div>
-
-        <div className="grid grid-cols-2 border border-tinta text-sm">
-          <div className="border-r border-b border-tinta p-2.5">
-            <p>Solicitado por:</p>
-            <p className="mt-3">Nombre: <span className="font-medium">{o.solicitante.nombre}</span></p>
-            <p className="mt-3">Fecha de solicitud: <span className="font-medium">{fecha(o.fecha)}</span></p>
-          </div>
-          <div className="border-b border-tinta p-2.5">
-            {/* El revisor es el mismo usuario que aprobó o rechazó, así que
-                el recuadro cambia de nombre según cómo terminó la requisición. */}
-            <p>{esRechazada ? "Rechazado por:" : "Aprobado por:"}</p>
-            <p className="mt-3">Nombre: <span className="font-medium">{o.revisor?.nombre || "—"}</span></p>
-            <p className="mt-3">
-              {esRechazada ? "Fecha de rechazo: " : "Fecha de aprobación: "}
-              <span className="font-medium">{o.fechaRevision ? fecha(o.fechaRevision) : "—"}</span>
-            </p>
-          </div>
- {/* El recuadro "Recibido por" usa la nueva regla: si el responsable de compras ya
-          escribió quién tomó el material, se muestra eso. Si no, y el solicitante
-          confirmó que recibió TODO, se muestra el nombre del solicitante y la fecha
-          del último material que confirmó. De lo contrario se oculta. */}
-          {(() => {
-           const renglones = o.items.map((it) => ({
-  recibidoSolicitante: it.recibidoSolicitante,
-  recibidoSolicitanteEn: it.recibidoSolicitanteEn
-    ? new Date(it.recibidoSolicitanteEn)
-    : null,
-  estadoGestion: it.estadoGestion,
-            }));
-            const { nombre, fecha: fechaEntrega } = reciboDeRequisicion(
-              {
-                recibidoPorTxt: o.recibidoPorTxt,
-                fechaRecepcion: o.fechaRecepcion,
-                solicitante: o.solicitante,
-              },
-              renglones,
-            );
-            return (
-              <div className="col-span-2 p-2.5 text-center">
-                {nombre !== null || fechaEntrega !== null ? (
-                  <>
-                    <p>Recibido por:</p>
-                    <p className="mt-3">Nombre: <span className="font-medium">{nombre || "—"}</span></p>
-                    <p className="mt-3">Fecha de entrega: <span className="font-medium">{fechaEntrega ? fecha(fechaEntrega) : "—"}</span></p>
-                  </>
-                ) : null}
-              </div>
-            );
-          })()}
-        </div>
-      </div>
-    </div>
+  // El recuadro "Recibido por": se pinta solo cuando hay a quién firmarlo
+  // (misma regla que usaba la hoja antes de ser un componente).
+  const { nombre: nombreRecibio, fecha: fechaEntrega } = reciboDeRequisicion(
+    {
+      recibidoPorTxt: o.recibidoPorTxt,
+      fechaRecepcion: o.fechaRecepcion,
+      solicitante: o.solicitante,
+    },
+    o.items.map((it) => ({
+      estadoGestion: it.estadoGestion,
+      recibidoSolicitante: it.recibidoSolicitante,
+      recibidoSolicitanteEn: it.recibidoSolicitanteEn ? new Date(it.recibidoSolicitanteEn) : null,
+    })),
   );
+
+  const datos: DatosHoja = {
+    id: o.id,
+    folio: o.folio,
+    fecha: fecha(o.fecha),
+    area: o.area || "",
+    dependencia: textoDependencia(o.dependencia) || "—",
+    justificacion: o.justificacion || "",
+    esRechazada,
+    solicitadoPor: {
+      nombre: o.solicitante.nombre,
+      fecha: fecha(o.fecha),
+    },
+    aprobadoPor: {
+      nombre: o.revisor?.nombre || "—",
+      fecha: o.fechaRevision ? fecha(o.fechaRevision) : "—",
+    },
+    recibidoPor: {
+      mostrar: nombreRecibio !== null || fechaEntrega !== null,
+      nombre: nombreRecibio || "—",
+      fecha: fechaEntrega ? fecha(fechaEntrega) : "—",
+    },
+    items,
+  };
+
+  return <HojaRequisicion datos={datos} />;
 }

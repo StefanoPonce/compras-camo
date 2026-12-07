@@ -15,7 +15,7 @@ export default async function EditarRol({ params }: { params: { clave: string } 
   if (!rol) redirect("/usuarios/roles");
 
   return (
-    <div className="max-w-2xl">
+    <div className="w-full">
       <div className="mb-4">
         <Link href="/usuarios/roles" className="text-sm text-tinta2 hover:text-tinta">← Volver a Roles</Link>
       </div>

@@ -13,6 +13,7 @@ import {
   MODULOS,
   MODULOS_DEL_ROL,
   MODULO_DE_PERMISO,
+  SIN_CAMPO_PROVEEDOR,
   puedeVerModulo,
   inventarioPropio,
   type Permiso,
@@ -399,7 +400,13 @@ export async function crearOrden(_prev: EstadoForm, datos: FormData): Promise<Es
   const dependencia = normalizarDependencia(datos.get("dependencia"));
   const area = String(datos.get("area") || "").trim();
   const justificacion = String(datos.get("justificacion") || "").trim();
-  const items = leerItems(datos, { borrador: esBorrador });
+  const itemsBrutos = leerItems(datos, { borrador: esBorrador });
+  // Quien no ve el campo Proveedor no puede mandarlo: el servidor descarta el
+  // proveedorId aunque venga inyectado en el formulario.
+  const items =
+    sesion.user.veCampoProveedor !== false
+      ? itemsBrutos
+      : itemsBrutos.map((it) => ({ ...it, proveedorId: null }));
 
   // Un borrador se guarda con lo que haya: por estas revisiones solo
   // aplican cuando la requisición se envía de verdad.
@@ -489,7 +496,13 @@ export async function editarOrden(id: number, _prev: EstadoForm, datos: FormData
   const dependencia = normalizarDependencia(datos.get("dependencia"));
   const area = String(datos.get("area") || "").trim();
   const justificacion = String(datos.get("justificacion") || "").trim();
-  const items = leerItems(datos, { borrador: esBorrador });
+  const itemsBrutos = leerItems(datos, { borrador: esBorrador });
+  // Igual que al crear: sin el campo Proveedor en pantalla, tampoco se acepta
+  // un proveedorId mandado a mano.
+  const items =
+    sesion.user.veCampoProveedor !== false
+      ? itemsBrutos
+      : itemsBrutos.map((it) => ({ ...it, proveedorId: null }));
 
   if (!esBorrador) {
     if (!dependencia) return { error: "La dependencia es obligatoria." };
@@ -1027,7 +1040,24 @@ function modulosDelFormulario(datos: FormData, rol: string): string[] {
   // El administrador elige libremente entre los 10 módulos, incluidos Panel
   // y Usuarios y roles. Si no marca ninguno, la cuenta queda sin módulos.
   const elegidos = new Set(datos.getAll("modulos").map((valor) => String(valor)));
-  return MODULOS.map((m) => m.valor).filter((m) => elegidos.has(m));
+  // string[] a propósito: además de los módulos puede llevar el token de
+  // "campo Proveedor" (SIN_CAMPO_PROVEEDOR), que no es un módulo.
+  const lista: string[] = MODULOS.map((m) => m.valor).filter((m) => elegidos.has(m));
+
+  // Casilla "Campo Proveedor en requisiciones": el formulario manda siempre un
+  // campo oculto con "0" y, si está marcada, también el "1". Si el formulario
+  // no lo trae (semillas, pruebas), se asume que el usuario lo ve, que es el
+  // comportamiento de siempre.
+  const trajo = datos.has("verCampoProveedor");
+  const verCampo = !trajo || datos.getAll("verCampoProveedor").includes("1");
+  if (!verCampo) lista.push(SIN_CAMPO_PROVEEDOR);
+  return lista;
+}
+
+/** Lista de módulos para la bitácora: sin el token de "campo Proveedor", que
+ *  no es un módulo y solo ensuciaría el detalle. */
+function textoModulos(modulos: string[]): string {
+  return modulos.filter((m) => m !== SIN_CAMPO_PROVEEDOR).join(", ") || "ninguno";
 }
 
 /** Módulos de una plantilla de rol (Usuarios y roles → Roles). Aquí se eligen
@@ -1086,7 +1116,8 @@ export async function crearUsuario(_prev: EstadoForm, datos: FormData): Promise<
       detalle:
         `${nombre} (${usuario}) con rol ${rolElegido.nombre}` +
         (area ? ` — área: ${textoDependencia(area)}` : " — sin área asignada") +
-        ` — módulos: ${modulosPermitidos.join(", ") || "ninguno"}`,
+        ` — módulos: ${textoModulos(modulosPermitidos)}` +
+        (modulosPermitidos.includes(SIN_CAMPO_PROVEEDOR) ? " — sin campo Proveedor en requisiciones" : ""),
     });
   } catch (e) {
     return { error: mensajeSiEsDuplicado(e, { usuario: "nombre de cuenta" }) };
@@ -1157,7 +1188,13 @@ export async function editarUsuario(id: number, _prev: EstadoForm, datos: FormDa
           ? ` (área ${normalizarDependencia(anterior.area) ? textoDependencia(anterior.area) : "sin área"}` +
             ` → ${area ? textoDependencia(area) : "sin área"})`
           : "") +
-        ` — módulos: ${modulosPermitidos.join(", ") || "ninguno"}` +
+        ` — módulos: ${textoModulos(modulosPermitidos)}` +
+        (modulosPermitidos.includes(SIN_CAMPO_PROVEEDOR) ===
+        anterior.modulosPermitidos.includes(SIN_CAMPO_PROVEEDOR)
+          ? ""
+          : modulosPermitidos.includes(SIN_CAMPO_PROVEEDOR)
+            ? " — se le ocultó el campo Proveedor en requisiciones"
+            : " — se le devolvió el campo Proveedor en requisiciones") +
         (clave ? " — se cambió la contraseña" : ""),
     });
   } catch (e) {
@@ -1363,15 +1400,8 @@ export async function descargarInventario(_prev: EstadoForm, datos: FormData): P
   const material = await prisma.material.findUnique({ where: { id: materialId } });
   if (!material || !material.activo) return { error: "Ese material no existe o está desactivado." };
 
-  // El responsable de solicitar solo descarga de SU inventario: aunque el
-  // formulario no lo ofrezca, un material que no está en ninguna de sus
-  // requisiciones no le corresponde.
-  if (inventarioPropio(sesion.user.rol)) {
-    const propios = await materialesSolicitadosPor(Number(sesion.user.id));
-    if (!propios.includes(materialId)) {
-      return { error: "Solo puedes descargar materiales de tus propias requisiciones." };
-    }
-  }
+  // Cualquier usuario con permiso puede descargar cualquier material con
+  // existencia; no se restringe a las requisiciones propias.
 
   if (material.existencia < cantidad) {
     return { error: `Existencia insuficiente: hay ${material.existencia} ${material.unidad.toLowerCase()} de "${material.nombre}".` };
