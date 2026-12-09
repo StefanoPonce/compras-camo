@@ -960,12 +960,11 @@ export async function confirmarReciboProducto(
     },
   });
 
-  const todosRecibidos =
-    ordenCompleta?.items.length > 0 &&
-    ordenCompleta.items.every((it) => it.recibidoSolicitante);
+  const items = ordenCompleta?.items;
+  const todosRecibidos = items ? items.length > 0 && items.every((it) => it.recibidoSolicitante) : false;
 
   if (todosRecibidos) {
-    const porInventariar = ordenCompleta.items.filter(
+    const porInventariar = ordenCompleta!.items.filter(
       (it) => !it.inventariado && it.estadoGestion !== "Pendiente",
     );
 
@@ -987,7 +986,7 @@ export async function confirmarReciboProducto(
             estado: "Recibida",
             fechaRecepcion: new Date(),
             recibidoPorId: Number(sesion.user.id),
-            recibidoPorTxt: ordenCompleta.solicitante.nombre,
+            recibidoPorTxt: ordenCompleta!.solicitante.nombre,
           },
         }),
       ]);
@@ -998,7 +997,7 @@ export async function confirmarReciboProducto(
         accion: "Recibió materiales",
         detalle: `${
           linea.orden.folio
-        } — recibió ${ordenCompleta.solicitante.nombre} — se sumaron ${porInventariar.length} material(es) a la existencia`,
+        } — recibió ${ordenCompleta!.solicitante.nombre} — se sumaron ${porInventariar.length} material(es) a la existencia`,
       });
     }
   }

@@ -1,7 +1,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { crearExcelBonito, respuestaExcel } from "@/lib/exportar-excel";
+import { crearExcelBonito, respuestaExcel, ColumnaExcel } from "@/lib/exportar-excel";
 import { puede, puedeVerModulo } from "@/lib/permisos";
 import { fechaHoraHN } from "@/lib/fechas";
 import { textoDependencia, SIN_AREA_ASIGNADA } from "@/lib/dependencias";
@@ -46,25 +46,24 @@ export async function GET(request: Request) {
     take: esAdmin ? 200 : 100,
   });
 
-  const columnas = [
-    { header: "Fecha y hora", width: 20, horizontal: "left" },
-    ...(esAdmin ? [{ header: "Usuario", width: 30, horizontal: "left" }] : []),
-    ...(esAdmin ? [{ header: "Gerencia", width: 30, horizontal: "left" }] : []),
-    { header: "Material", width: 30, horizontal: "left" },
-    { header: "Código", width: 12, horizontal: "left" },
-    { header: "Cantidad", width: 12, horizontal: "right", numFmt: "#,##0" },
-    { header: "Existencia", width: 20, horizontal: "left" },
-    { header: "Motivo", width: 30, horizontal: "left" },
+  const columnas: ColumnaExcel[] = [
+    { header: "Fecha y hora", width: 20, horizontal: "left" } as const,
+    ...(esAdmin ? [{ header: "Usuario", width: 30, horizontal: "left" } as const] : []),
+    ...(esAdmin ? [{ header: "Gerencia", width: 30, horizontal: "left" } as const] : []),
+    { header: "Material", width: 30, horizontal: "left" } as const,
+    { header: "Código", width: 12, horizontal: "left" } as const,
+    { header: "Cantidad", width: 12, horizontal: "right", numFmt: "#,##0" } as const,
+    { header: "Existencia", width: 20, horizontal: "left" } as const,
+    { header: "Motivo", width: 30, horizontal: "left" } as const,
   ];
 
   const filas = descargos.map((d) => {
-    const nombreUsuario = esAdmin
-      ? `${(d as { usuario: { nombre: string; rol: string } }).nombre} (${nombreRol((d as { usuario: { rol: string } }).rol)})`
+    const u = (d as { usuario?: { nombre?: string; rol?: string; area?: string | null } }).usuario;
+    const nombreUsuario = esAdmin && u
+      ? `${u.nombre ?? ""} (${nombreRol((u.rol ?? "") as any)})`
       : "";
-    const gerencia = esAdmin
-      ? (d as { usuario: { area: string | null } }).usuario?.area
-        ? textoDependencia((d as { usuario: { area: string | null } }).usuario!.area)
-        : "—"
+    const gerencia = esAdmin && u
+      ? u.area ? textoDependencia(u.area) : "—"
       : "";
     return [
       fechaHoraHN(d.fecha),
@@ -88,6 +87,5 @@ export async function GET(request: Request) {
     textoTotal: `Total de descargos: ${descargos.length}`,
   });
 
-  const fecha = new Date().toISOString().slice(0, 10);
-  return respuestaExcel(archivo, `descargos-inventario-${fecha}.xlsx`);
+  return respuestaExcel(archivo, `descargos-inventario-${new Date().toISOString().slice(0, 10)}`);
 }
