@@ -38,9 +38,9 @@
 // La requisición ya NO se cierra sola cuando se resuelven todos sus
 // renglones: se queda "Aprobada" y lo que se muestra en pantalla se calcula
 // con la regla de estadoVisibleDe() de más abajo ("Pendiente a recibir" o
-// "Recibido"). La suma a la existencia tampoco la hace el módulo: la
-// registra el responsable de compras con "Registrar entrega" (actions.ts →
-// recibirOrden).
+// "Recibido"). Cuando el solicitante confirma TODOS sus productos (ver
+// confirmarReciboProducto en actions.ts), la requisición se cierra como
+// "Recibida" y se suma al inventario automáticamente.
 import type { EstadoGestion, EstadoOrden } from "@prisma/client";
 
 export type { EstadoGestion };
@@ -439,12 +439,12 @@ export type RenglonReciboFecha = RenglonRecibo & { recibidoSolicitanteEn?: Date 
  * Hay DOS formas de recibir material y la hoja debe reflejar la que de verdad
  * ocurrió:
  *
- *   1. El responsable de compras registró la entrega (recibirOrden): entonces manda
- *      lo que escribió, `recibidoPorTxt` y `fechaRecepcion`.
- *   2. El solicitante fue confirmando uno a uno que le llegó cada material
- *      (confirmarReciboProducto): nadie escribió un nombre, así que imprime el
- *      del solicitante de la requisición y, como fecha de entrega, la del
- *      ÚLTIMO material que confirmó (el momento en que quedó completa).
+ *   1. El solicitante confirmó todos sus productos (confirmarReciboProducto):
+ *      la requisición se cierra como "Recibida", se suma al inventario y se
+ *      imprime el nombre del solicitante con la fecha de la última
+ *      confirmación.
+ *   2. El responsable de compras registró la entrega (recibirOrden): entonces
+ *      manda lo que escribió, `recibidoPorTxt` y `fechaRecepcion`.
  *
  * Solo se aplica la segunda cuando YA está todo confirmado: a la mitad del
  * camino sigue habiendo material sin recibir y todavía no hay fecha final.

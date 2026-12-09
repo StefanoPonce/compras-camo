@@ -653,8 +653,11 @@ export async function resolverOrden(
 // sus renglones: se queda "Aprobada". Lo que se muestra en pantalla
 // ("Pendiente a recibir" mientras falte confirmación y "Recibido" cuando el
 // solicitante confirma todos sus productos) se calcula con estadoVisibleDe()
-// de src/lib/estado-gestion.ts. La recepción formal con la suma a la
-// existencia sigue siendo de "Registrar entrega" (recibirOrden, más abajo).
+// de src/lib/estado-gestion.ts.
+//
+// Cuando el solicitante confirma TODOS sus productos (confirmarReciboProducto,
+// más abajo), la requisición se cierra como "Recibida" y lo recibido se suma al
+// inventario automáticamente.
 
 /** Cambia el estado de compra de una fila de la consolidación: recibe los
  *  ids de los renglones (detalle_orden) que forman la fila y les pone el
@@ -862,16 +865,17 @@ export async function actualizarConteoRenglon(
 
 /** El solicitante confirma, producto por producto, que ya le llegó el material.
  *
- *  Es una marca por renglón: NO suma al inventario ni cambia el estado
- *  guardado de la requisición (la recepción formal la sigue registrando el
- *  responsable de compras con "Registrar entrega"), pero de ella sale la etiqueta
- *  que se muestra en pantalla: "Pendiente a recibir" mientras falte alguna
- *  confirmación y "Recibido" cuando la tengan todos los renglones
- *  (estadoVisibleDe, en src/lib/estado-gestion.ts). Puede marcarlo únicamente
- *  el solicitante de ESA requisición, cuando ya esté aprobada o recibida (no
- *  se recibe algo que todavía no se ha autorizado) Y cuando el producto ya
- *  esté gestionado o comprado: un renglón todavía "Pendiente" no ofrece el
- *  botón.
+ *  Es una marca por renglón: de ella sale la etiqueta que se muestra en
+ *  pantalla: "Pendiente a recibir" mientras falte alguna confirmación y
+ *  "Recibido" cuando la tengan todos los renglones (estadoVisibleDe, en
+ *  src/lib/estado-gestion.ts). Puede marcarlo únicamente el solicitante de ESA
+ *  requisición, cuando ya esté aprobada o recibida (no se recibe algo que
+ *  todavía no se ha autorizado) Y cuando el producto ya esté gestionado o
+ *  comprado: un renglón todavía "Pendiente" no ofrece el botón.
+ *
+ *  Cuando el solicitante confirma TODOS los productos de la requisición, esta
+ *  se cierra como "Recibida" y lo recibido se suma al inventario de cada
+ *  material (existencia) y se marca cada renglón como inventariado.
  *
  *  La marca es definitiva: `confirmado` solo puede ser true. Quitarla no está
  *  permitido ni desde la interfaz (no hay botón de deshacer) ni desde acá,
@@ -914,10 +918,6 @@ export async function confirmarReciboProducto(
     };
   }
 
-  // Ya estaba confirmado: no se vuelve a marcar (así no se pisa la fecha en
-  // la que de verdad llegó).
-  if (linea.recibidoSolicitante) return {};
-
   // El producto debe estar resuelto (Gestionado o ENTREGADO) antes de que el
   // solicitante confirme que le llegó: mientras siga "Pendiente" todavía ni se
   // gestionó ni se compró, así que no hay nada que recibir.
@@ -928,10 +928,80 @@ export async function confirmarReciboProducto(
     };
   }
 
-  await prisma.detalleOrden.update({
-    where: { id: linea.id },
-    data: { recibidoSolicitante: true, recibidoSolicitanteEn: new Date() },
+  // Ya estaba confirmado: no se vuelve a marcar (así no se pisa la fecha en
+  // la que de verdad llegó). Pero seguimos para verificar si con esto la
+  // requisición ya quedó toda recibida y falta sumarla al inventario.
+  const yaEstabaConfirmado = linea.recibidoSolicitante;
+
+  if (!yaEstabaConfirmado) {
+    await prisma.detalleOrden.update({
+      where: { id: linea.id },
+      data: { recibidoSolicitante: true, recibidoSolicitanteEn: new Date() },
+    });
+  }
+
+  // ¿Ya confirmó el solicitante TODOS los renglones de esta requisición?
+  // Si sí, es la entrega completa: se cierra como "Recibida" y lo recibido se
+  // suma al inventario de cada material.
+  const ordenCompleta = await prisma.ordenCompra.findUnique({
+    where: { id: linea.orden.id },
+    include: {
+      items: {
+        select: {
+          id: true,
+          cantidad: true,
+          estadoGestion: true,
+          inventariado: true,
+          recibidoSolicitante: true,
+          materialId: true,
+        },
+      },
+      solicitante: { select: { id: true, nombre: true } },
+    },
   });
+
+  const todosRecibidos =
+    ordenCompleta?.items.length > 0 &&
+    ordenCompleta.items.every((it) => it.recibidoSolicitante);
+
+  if (todosRecibidos) {
+    const porInventariar = ordenCompleta.items.filter(
+      (it) => !it.inventariado && it.estadoGestion !== "Pendiente",
+    );
+
+    if (porInventariar.length > 0) {
+      await prisma.$transaction([
+        ...porInventariar.map((it) =>
+          prisma.material.update({
+            where: { id: it.materialId },
+            data: { existencia: { increment: it.cantidad } },
+          })
+        ),
+        prisma.detalleOrden.updateMany({
+          where: { id: { in: porInventariar.map((it) => it.id) } },
+          data: { inventariado: true, inventariadoEn: new Date() },
+        }),
+        prisma.ordenCompra.update({
+          where: { id: linea.orden.id },
+          data: {
+            estado: "Recibida",
+            fechaRecepcion: new Date(),
+            recibidoPorId: Number(sesion.user.id),
+            recibidoPorTxt: ordenCompleta.solicitante.nombre,
+          },
+        }),
+      ]);
+
+      await registrarMovimiento({
+        usuarioId: Number(sesion.user.id),
+        modulo: "Inventario",
+        accion: "Recibió materiales",
+        detalle: `${
+          linea.orden.folio
+        } — recibió ${ordenCompleta.solicitante.nombre} — se sumaron ${porInventariar.length} material(es) a la existencia`,
+      });
+    }
+  }
 
   await registrarMovimiento({
     usuarioId: Number(sesion.user.id),
@@ -943,87 +1013,6 @@ export async function confirmarReciboProducto(
   revalidatePath("/ordenes");
   revalidatePath(`/ordenes/${linea.orden.id}`);
   return {};
-}
-
-/** Registra la entrega de una requisición aprobada. Solo la recibe el sub
- *  administrador (único rol con "ordenes.recibir") y escribe el nombre de la
- *  persona que tomó el material: no siempre tiene cuenta en el sistema, así
- *  que se guarda como texto y es lo que aparece impreso en la hoja.
- *
- *  También sirve para registrar una entrega parcial: mientras quede material
- *  "Pendiente de Compra" la requisición se queda Aprobada (así se registra el
- *  resto más tarde) y solo pasa a Recibida cuando ya no falta nada. */
-export async function recibirOrden(id: number, recibioTxt: string) {
-  const sesion = await exigirPermiso("ordenes.recibir");
-  const nombre = String(recibioTxt || "").trim();
-  if (!nombre) {
-    throw new Error("Escribe el nombre de quien recibió la entrega.");
-  }
-
-  const orden = await prisma.ordenCompra.findUniqueOrThrow({
-    where: { id },
-    include: { items: true },
-  });
-  // Aprobada: entrega normal (total o parcial). Recibida: los productos se
-  // resolvieron desde Gestión/Compras y todavía puede faltar contarlos.
-  if (orden.estado !== "Aprobada" && orden.estado !== "Recibida") {
-    throw new Error("Solo se puede registrar la entrega de una requisición aprobada.");
-  }
-
-  // Solo entra a la existencia lo que ya se resolvió —Gestionado o
-  // ENTREGADO— y todavía no se había contado. Lo que sigue "Pendiente de
-  // Compra" no ha llegado, y lo ya contado no se suma dos veces: así se
-  // puede registrar la entrega por partes.
-  const porContar = orden.items.filter((it) => it.estadoGestion !== "Pendiente" && !it.inventariado);
-  if (!porContar.length) {
-    throw new Error(
-      "No hay productos que sumar al inventario: lo que sigue pendiente de compra todavía no ha llegado.",
-    );
-  }
-
-  // La requisición se cierra cuando ya no queda ningún renglón pendiente de
-  // compra. Mientras falte uno, se queda Aprobada para poder registrar el
-  // resto más tarde (y para que lo pendiente siga visible en Compras).
-  const quedanPendientes = orden.items.some((it) => it.estadoGestion === "Pendiente");
-
-  await prisma.$transaction([
-    ...porContar.map((it) =>
-      prisma.material.update({
-        where: { id: it.materialId },
-        data: { existencia: { increment: it.cantidad } },
-      })
-    ),
-    prisma.detalleOrden.updateMany({
-      where: { id: { in: porContar.map((it) => it.id) } },
-      data: { inventariado: true, inventariadoEn: new Date() },
-    }),
-    prisma.ordenCompra.update({
-      where: { id },
-      data: {
-        // Una entrega parcial no cierra la requisición.
-        estado: quedanPendientes ? orden.estado : "Recibida",
-        // La fecha se pone al cerrar: si aún falta material, todavía no es la
-        // recepción completa (lo parcial queda en la bitácora).
-        fechaRecepcion: quedanPendientes ? orden.fechaRecepcion : (orden.fechaRecepcion ?? new Date()),
-        recibidoPorId: Number(sesion.user.id),
-        recibidoPorTxt: nombre,
-      },
-    }),
-  ]);
-
-  const pendientes = orden.items.filter((it) => it.estadoGestion === "Pendiente").length;
-  await registrarMovimiento({
-    usuarioId: Number(sesion.user.id), modulo: "Inventario", accion: "Recibió materiales",
-    detalle:
-      `${orden.folio} — recibió ${nombre} — se sumaron ${porContar.length} material(es) a la existencia` +
-      (pendientes ? ` — quedan ${pendientes} pendiente(s) de compra sin contar` : ""),
-  });
-  revalidatePath("/ordenes");
-  revalidatePath(`/ordenes/${id}`);
-  revalidatePath("/materiales");
-  revalidatePath("/gestion");
-  revalidatePath("/compras");
-  revalidatePath("/");
 }
 
 /** Lee el rol que llega del formulario contra el catálogo real. Devuelve null

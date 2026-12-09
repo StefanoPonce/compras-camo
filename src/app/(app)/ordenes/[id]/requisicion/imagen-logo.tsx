@@ -12,7 +12,7 @@ export default function ImagenLogo() {
     <img
       src="/logo-camo.png"
       alt="Fundación CAMO"
-      className="h-16 w-16 object-contain mx-auto mb-2"
+      className="h-48 w-48 object-contain mx-auto mb-1"
       onError={() => setVisible(false)}
     />
   );

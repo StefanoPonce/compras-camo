@@ -25,17 +25,21 @@ export async function GET(request: Request) {
   const hasta = url.searchParams.get("hasta") || hoy();
   const estado = url.searchParams.get("estado") || "AR";
   const reporte = normalizarTipoReporte(url.searchParams.get("reporte"));
+  const esGestionado = reporte === "gestionado";
+  const esComprados = reporte === "comprados";
+  const esAmbos = reporte === "ambos";
   // "comprados" va con las tablas por material y por categoría; "gestionado"
-  // lleva las suyas (por estado y por proveedor).
-  const esPorMaterial = reporte !== "gestionado";
+  // lleva las suyas (por estado y por proveedor); "ambos" lleva las cuatro.
+  const mostrarEstadoProveedor = esGestionado || esAmbos;
+  const mostrarMaterialCategoria = esComprados || esAmbos;
 
   const datos = await obtenerReporte({ desde, hasta, estado, tipo: reporte });
 
   const titulo = tituloReporte(reporte);
   const subtitulo = `Fundación CAMO · Del ${fecha(desde)} al ${fecha(hasta)} · ${etiquetaFiltro(estado)}`;
 
-  // Mismo orden que en pantalla: la primera tabla arriba, la segunda debajo.
-  const principal = esPorMaterial
+  // Tabla principal: por material (comprados/ambos) o por estado (gestionado/ambos).
+  const principal = mostrarMaterialCategoria
     ? {
         tabla: "Compras realizadas por material",
         columnas: [
@@ -70,46 +74,45 @@ export async function GET(request: Request) {
   const porcentaje = (unidades: number) =>
     datos.unidadesCompradas ? Number(((unidades / datos.unidadesCompradas) * 100).toFixed(1)) : 0;
 
-  const secciones: SeccionPdf[] = esPorMaterial
-    ? [
-        {
-          titulo: "Por categoría de material",
-          columnas: [
-            { titulo: "Categoría", peso: 130 },
-            { titulo: "Unidades compradas", peso: 90, alinear: "der" },
-            { titulo: "Materiales distintos", peso: 90, alinear: "der" },
-          ],
-          filas: datos.filasCategoria.map((c) => [c.categoria, c.cantidad, c.materiales]),
-          nota: `Unidades compradas: ${datos.unidadesCompradas}`,
-        },
-      ]
-    : [
-        {
-          titulo: "Materiales por proveedor",
-          columnas: [
-            { titulo: "Proveedor", peso: 160 },
-            { titulo: "Requisiciones", peso: 75, alinear: "der" },
-            { titulo: "Materiales distintos", peso: 90, alinear: "der" },
-            { titulo: "Unidades", peso: 65, alinear: "der" },
-            { titulo: "% de las unidades", peso: 85, alinear: "der" },
-          ],
-          filas: datos.filasProveedor.map((p) => [
-            p.nombre,
-            p.ordenes,
-            p.materiales,
-            p.unidades,
-            porcentaje(p.unidades),
-          ]),
-          // "Sin proveedor" son requisiciones a las que todavía hay que
-          // asignarle proveedor: se marcan para que no se pierdan de vista
-          // (mismo criterio que en pantalla y en el Excel).
-          celda: (fila, columna, valor) =>
-            columna === 0 && valor === "Sin proveedor"
-              ? { fondo: "#F6E6DC", texto: "#8A6114", negrita: true }
-              : undefined,
-          nota: `Unidades en el período: ${datos.unidadesCompradas}`,
-        },
-      ];
+  const secciones: SeccionPdf[] = [];
+
+  if (mostrarMaterialCategoria) {
+    secciones.push({
+      titulo: "Por categoría de material",
+      columnas: [
+        { titulo: "Categoría", peso: 130 },
+        { titulo: "Unidades compradas", peso: 90, alinear: "der" },
+        { titulo: "Materiales distintos", peso: 90, alinear: "der" },
+      ],
+      filas: datos.filasCategoria.map((c) => [c.categoria, c.cantidad, c.materiales]),
+      nota: `Unidades compradas: ${datos.unidadesCompradas}`,
+    });
+  }
+
+  if (mostrarEstadoProveedor) {
+    secciones.push({
+      titulo: "Materiales por proveedor",
+      columnas: [
+        { titulo: "Proveedor", peso: 160 },
+        { titulo: "Requisiciones", peso: 75, alinear: "der" },
+        { titulo: "Materiales distintos", peso: 90, alinear: "der" },
+        { titulo: "Unidades", peso: 65, alinear: "der" },
+        { titulo: "% de las unidades", peso: 85, alinear: "der" },
+      ],
+      filas: datos.filasProveedor.map((p) => [
+        p.nombre,
+        p.ordenes,
+        p.materiales,
+        p.unidades,
+        porcentaje(p.unidades),
+      ]),
+      celda: (fila, columna, valor) =>
+        columna === 0 && valor === "Sin proveedor"
+          ? { fondo: "#F6E6DC", texto: "#8A6114", negrita: true }
+          : undefined,
+      nota: `Unidades en el período: ${datos.unidadesCompradas}`,
+    });
+  }
 
   const bytes = await crearListadoPdf({
     titulo,

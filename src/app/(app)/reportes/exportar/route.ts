@@ -35,90 +35,98 @@ export async function GET(request: Request) {
   const hasta = url.searchParams.get("hasta") || hoy();
   const estado = url.searchParams.get("estado") || "AR";
   const reporte = normalizarTipoReporte(url.searchParams.get("reporte"));
+  const esGestionado = reporte === "gestionado";
+  const esComprados = reporte === "comprados";
+  const esAmbos = reporte === "ambos";
   // "comprados" baja las hojas por material y por categoría; "gestionado"
-  // lleva las suyas (por estado y por proveedor).
-  const esPorMaterial = reporte !== "gestionado";
+  // lleva las suyas (por estado y por proveedor); "ambos" lleva las cuatro.
+  const mostrarEstadoProveedor = esGestionado || esAmbos;
+  const mostrarMaterialCategoria = esComprados || esAmbos;
 
   const datos = await obtenerReporte({ desde, hasta, estado, tipo: reporte });
 
   const titulo = tituloReporte(reporte);
   const descripcion = `Fundación CAMO · Del ${fecha(desde)} al ${fecha(hasta)} · ${etiquetaFiltro(estado)}`;
 
-  const hojas: HojaExcel[] = esPorMaterial
-    ? [
-        {
-          nombreHoja: "Por material",
-          titulo: "Compras realizadas por material",
-          columnas: [
-            { header: "Código", width: 17 },
-            { header: "Material", width: 38 },
-            { header: "Categoría", width: 22 },
-            { header: "Unidad", width: 16 },
-            { header: "Cantidad", width: 14, horizontal: "right", numFmt: "#,##0" },
-            { header: "Requisiciones", width: 15, horizontal: "right", numFmt: "#,##0" },
-          ],
-          filas: datos.filasMaterial.map((m) => [
-            m.material.codigo,
-            m.material.nombre,
-            m.material.categoria,
-            m.unidades,
-            m.cantidad,
-            m.requisiciones,
-          ]),
-          textoTotal: `Unidades compradas: ${datos.unidadesCompradas} · Materiales distintos: ${datos.filasMaterial.length}`,
+  const hojas: HojaExcel[] = [];
+
+  if (mostrarEstadoProveedor) {
+    hojas.push(
+      {
+        nombreHoja: "Por estado",
+        titulo: "Requisiciones por estado",
+        columnas: [
+          { header: "Estado", width: 20 },
+          { header: "Requisiciones", width: 16, horizontal: "right", numFmt: "#,##0" },
+          { header: "Unidades", width: 16, horizontal: "right", numFmt: "#,##0" },
+        ],
+        filas: datos.filasEstado.map((f) => [f.estado, f.cant, f.unidades]),
+        textoTotal: `Requisiciones incluidas: ${datos.ordenes.length}`,
+      },
+      {
+        nombreHoja: "Por proveedor",
+        titulo: "Materiales por proveedor",
+        columnas: [
+          { header: "Proveedor", width: 36 },
+          { header: "Requisiciones", width: 16, horizontal: "right", numFmt: "#,##0" },
+          { header: "Materiales distintos", width: 20, horizontal: "right", numFmt: "#,##0" },
+          { header: "Unidades", width: 15, horizontal: "right", numFmt: "#,##0" },
+          { header: "% de las unidades", width: 20, horizontal: "right", numFmt: "0.0" },
+        ],
+        filas: datos.filasProveedor.map((p) => [
+          p.nombre,
+          p.ordenes,
+          p.materiales,
+          p.unidades,
+          datos.unidadesCompradas ? Number(((p.unidades / datos.unidadesCompradas) * 100).toFixed(1)) : 0,
+        ]),
+        textoTotal: `Unidades en el período: ${datos.unidadesCompradas}`,
+        resaltar: (fila, columna) => {
+          if (columna === 0 && fila[0] === "Sin proveedor") {
+            return { fondo: "FFF6EEDC", texto: "FF8A6114", negrita: true };
+          }
+          return undefined;
         },
-        {
-          nombreHoja: "Por categoría",
-          titulo: "Por categoría de material",
-          columnas: [
-            { header: "Categoría", width: 26 },
-            { header: "Unidades compradas", width: 20, horizontal: "right", numFmt: "#,##0" },
-            { header: "Materiales distintos", width: 20, horizontal: "right", numFmt: "#,##0" },
-          ],
-          filas: datos.filasCategoria.map((c) => [c.categoria, c.cantidad, c.materiales]),
-          textoTotal: `Unidades compradas: ${datos.unidadesCompradas}`,
-        },
-      ]
-    : [
-        {
-          nombreHoja: "Por estado",
-          titulo: "Requisiciones por estado",
-          columnas: [
-            { header: "Estado", width: 20 },
-            { header: "Requisiciones", width: 16, horizontal: "right", numFmt: "#,##0" },
-            { header: "Unidades", width: 16, horizontal: "right", numFmt: "#,##0" },
-          ],
-          filas: datos.filasEstado.map((f) => [f.estado, f.cant, f.unidades]),
-          textoTotal: `Requisiciones incluidas: ${datos.ordenes.length}`,
-        },
-        {
-          nombreHoja: "Por proveedor",
-          titulo: "Materiales por proveedor",
-          columnas: [
-            { header: "Proveedor", width: 36 },
-            { header: "Requisiciones", width: 16, horizontal: "right", numFmt: "#,##0" },
-            { header: "Materiales distintos", width: 20, horizontal: "right", numFmt: "#,##0" },
-            { header: "Unidades", width: 15, horizontal: "right", numFmt: "#,##0" },
-            { header: "% de las unidades", width: 20, horizontal: "right", numFmt: "0.0" },
-          ],
-          filas: datos.filasProveedor.map((p) => [
-            p.nombre,
-            p.ordenes,
-            p.materiales,
-            p.unidades,
-            datos.unidadesCompradas ? Number(((p.unidades / datos.unidadesCompradas) * 100).toFixed(1)) : 0,
-          ]),
-          textoTotal: `Unidades en el período: ${datos.unidadesCompradas}`,
-          resaltar: (fila, columna) => {
-            // "Sin proveedor" son requisiciones a las que todavía hay que
-            // asignarle proveedor: se marcan para que no se pierdan de vista.
-            if (columna === 0 && fila[0] === "Sin proveedor") {
-              return { fondo: "FFF6EEDC", texto: "FF8A6114", negrita: true };
-            }
-            return undefined;
-          },
-        },
-      ];
+      },
+    );
+  }
+
+  if (mostrarMaterialCategoria) {
+    hojas.push(
+      {
+        nombreHoja: "Por material",
+        titulo: "Compras realizadas por material",
+        columnas: [
+          { header: "Código", width: 17 },
+          { header: "Material", width: 38 },
+          { header: "Categoría", width: 22 },
+          { header: "Unidad", width: 16 },
+          { header: "Cantidad", width: 14, horizontal: "right", numFmt: "#,##0" },
+          { header: "Requisiciones", width: 15, horizontal: "right", numFmt: "#,##0" },
+        ],
+        filas: datos.filasMaterial.map((m) => [
+          m.material.codigo,
+          m.material.nombre,
+          m.material.categoria,
+          m.unidades,
+          m.cantidad,
+          m.requisiciones,
+        ]),
+        textoTotal: `Unidades compradas: ${datos.unidadesCompradas} · Materiales distintos: ${datos.filasMaterial.length}`,
+      },
+      {
+        nombreHoja: "Por categoría",
+        titulo: "Por categoría de material",
+        columnas: [
+          { header: "Categoría", width: 26 },
+          { header: "Unidades compradas", width: 20, horizontal: "right", numFmt: "#,##0" },
+          { header: "Materiales distintos", width: 20, horizontal: "right", numFmt: "#,##0" },
+        ],
+        filas: datos.filasCategoria.map((c) => [c.categoria, c.cantidad, c.materiales]),
+        textoTotal: `Unidades compradas: ${datos.unidadesCompradas}`,
+      },
+    );
+  }
 
   const archivo = await crearExcelConHojas({ titulo, descripcion, hojas });
 

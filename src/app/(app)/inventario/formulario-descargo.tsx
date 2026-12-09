@@ -105,7 +105,7 @@ export default function FormularioDescargo({
 
   return (
     <details className="tarjeta p-4 mb-5" open={Boolean(inicial)}>
-      <summary className="btn cursor-pointer select-none">+ Nuevo descargo (salida de bodega)</summary>
+      <summary className="btn cursor-pointer select-none no-imprimir">+ Nuevo descargo (salida de bodega)</summary>
       <form ref={formulario} action={accion} onSubmit={confirmarDescargo} className="grid sm:grid-cols-2 gap-3 mt-4">
         {estado.exito && (
           <div className="sm:col-span-2 bg-verdeclaro text-verde text-sm px-3 py-2 rounded-lg border border-verde/20">

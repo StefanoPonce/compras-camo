@@ -8,7 +8,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFP
  * A diferencia del botón de imprimir —que depende del diálogo del navegador y
  * de que el equipo tenga una impresora "Guardar como PDF"— aquí se arma el
  * archivo en el servidor y llega a la carpeta de descargas como cualquier
- * otro archivo: banner de CAMO en la primera página, título, encabezado verde
+ * archivo: logo de CAMO en la primera página, título, encabezado verde
  * de tabla, filas alternas, colores de estado y paginación con el encabezado
  * repetido en cada página.
  *
@@ -100,19 +100,19 @@ export function seguro(texto: string): string {
 }
 
 /**
- * Banner de cabecera (public/encabezado-camo.png), listo para dibujar.
+ * Logo de cabecera (public/logo-camo.png), listo para dibujar.
  *
  * Devuelve null si el archivo no está o no se puede leer: en ese caso el
- * listado se arma igual, sin el banner. Un reporte no puede fallar por una
+ * listado se arma igual, sin el logo. Un reporte no puede fallar por una
  * imagen.
  */
-async function cargarBanner(pdf: PDFDocument): Promise<{ imagen: PDFImage; proporcion: number } | null> {
+async function cargarLogo(pdf: PDFDocument): Promise<{ imagen: PDFImage; proporcion: number } | null> {
   try {
-    const bytes = await readFile(join(process.cwd(), "public", "encabezado-camo.png"));
+    const bytes = await readFile(join(process.cwd(), "public", "logo-camo.png"));
     const imagen = await pdf.embedPng(bytes);
     return { imagen, proporcion: imagen.height / imagen.width };
   } catch (e) {
-    console.warn("crearListadoPdf: no se pudo cargar public/encabezado-camo.png", e);
+    console.warn("crearListadoPdf: no se pudo cargar public/logo-camo.png", e);
     return null;
   }
 }
@@ -175,8 +175,8 @@ export async function crearListadoPdf(datos: ListadoPdf): Promise<Uint8Array> {
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-  // Banner de la primera página (ver cargarBanner).
-  const banner = await cargarBanner(pdf);
+  // Logo de la primera página (ver cargarLogo).
+  const logo = await cargarLogo(pdf);
 
   const ANCHO = 841.89; // A4 apaisado
   const ALTO = 595.28;
@@ -211,19 +211,22 @@ export async function crearListadoPdf(datos: ListadoPdf): Promise<Uint8Array> {
 
   let pagina = pdf.addPage([ANCHO, ALTO]);
   let y = ALTO - MARGEN;
-  /** El banner de CAMO se pega una sola vez: en la primera página. */
-  let bannerColocado = false;
+  /** El logo de CAMO se pega una sola vez: en la primera página, centrado. */
+  let logoColocado = false;
 
-  /** Encabezado de la página: banner (solo la primera vez), título y línea
+  /** Encabezado de la página: logo (solo la primera vez), título y línea
    *  verde. En las páginas siguientes el título sale como "continuación". */
   function encabezado(p: PDFPage, desde: number, tabla: SeccionPdf, continuacion: boolean, principal: boolean): number {
     let arriba = desde;
 
-    if (!bannerColocado && banner) {
-      bannerColocado = true;
-      const altoBanner = banner.proporcion * ANCHO_UTIL;
-      p.drawImage(banner.imagen, { x: MARGEN, y: arriba - altoBanner, width: ANCHO_UTIL, height: altoBanner });
-      arriba -= altoBanner + 16;
+    if (!logoColocado && logo) {
+      logoColocado = true;
+      // Logo centrado, un poco más grande para que se vea bien en el PDF.
+      const anchoLogo = 180;
+      const altoLogo = logo.proporcion * anchoLogo;
+      const xLogo = MARGEN + (ANCHO_UTIL - anchoLogo) / 2;
+      p.drawImage(logo.imagen, { x: xLogo, y: arriba - altoLogo, width: anchoLogo, height: altoLogo });
+      arriba -= altoLogo + 16;
     }
 
     if (principal && !continuacion) {

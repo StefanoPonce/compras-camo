@@ -20,6 +20,8 @@ export default async function Reportes({
   const estadoParam = searchParams.estado || "AR";
   const reporte = normalizarTipoReporte(searchParams.reporte);
   const esGestionado = reporte === "gestionado";
+  const esComprados = reporte === "comprados";
+  const esAmbos = reporte === "ambos";
 
   // El Excel y el PDF se arman con los mismos filtros que se están viendo en
   // pantalla: lo que se ve es lo que se baja.
@@ -56,7 +58,12 @@ export default async function Reportes({
       <div className="flex items-start gap-3 flex-wrap mb-4 no-imprimir">
         <div>
           <h2 className="text-xl font-sora font-semibold">Reportes</h2>
-          {esGestionado ? (
+          {esAmbos ? (
+            <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
+              Reporte completo: muestra a la vez la visión de gestión (requisiciones por estado y proveedor)
+              y lo ya comprado (materiales y categorías), para el período que elijas.
+            </p>
+          ) : esGestionado ? (
             <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
               Visión de la gestión de compras: requisiciones por estado y materiales agrupados por proveedor, para el período que elijas.
             </p>
@@ -81,6 +88,7 @@ export default async function Reportes({
           <select className="campo-input" name="reporte" defaultValue={reporte}>
             <option value="gestionado">Gestionado</option>
             <option value="comprados">Comprados</option>
+            <option value="ambos">Ambos (gestión y compras)</option>
           </select>
         </div>
         <div>
@@ -105,7 +113,8 @@ export default async function Reportes({
         <button className="btn-secundario">Aplicar</button>
       </form>
 
-      {esGestionado ? (
+      {/* ===== SECCIÓN GESTIONADO (se muestra en "Gestionado" y en "Ambos") ===== */}
+      {(esGestionado || esAmbos) && (
         <>
           <div className="grid gap-3.5 mb-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px,1fr))" }}>
             <div className="tarjeta p-4">
@@ -161,7 +170,10 @@ export default async function Reportes({
             <div className="tarjeta p-10 text-center text-tinta2 mb-6">No hay compras en ese período con ese filtro.</div>
           )}
         </>
-      ) : (
+      )}
+
+      {/* ===== SECCIÓN COMPRADOS (se muestra en "Comprados" y en "Ambos") ===== */}
+      {(esComprados || esAmbos) && (
         <>
           <div className="grid gap-3.5 mb-6" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px,1fr))" }}>
             <div className="tarjeta p-4">

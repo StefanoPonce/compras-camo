@@ -6,11 +6,11 @@ import { fechaHoraHN } from "@/lib/fechas";
 // cuando el usuario lo guarda como PDF, para que se sepa qué reporte es, con
 // qué filtros se armó y quién lo sacó.
 //
-// Se arma siempre igual, de arriba hacia abajo: el banner de CAMO
-// (public/encabezado-camo.png) a todo el ancho de la hoja y, debajo, en una
-// sola lista vertical, el título del reporte, de qué es, con qué filtros se
-// sacó y quién lo generó. Es el encabezado de /reportes, /materiales y
-// /proveedores: los tres usan este mismo componente.
+// Se arma siempre igual, de arriba hacia abajo: el logo de CAMO
+// (public/logo-camo.png) centrado y, debajo, en una sola lista vertical,
+// el título del reporte, de qué es, con qué filtros se sacó y quién lo
+// generó. Es el encabezado de /reportes, /materiales, /proveedores,
+// /compras y /gestion: todos usan este mismo componente.
 export default function EncabezadoImpresion({
   titulo,
   descripcion,
@@ -26,16 +26,16 @@ export default function EncabezadoImpresion({
 
   return (
     <div className="solo-impresion mb-6">
-      {/* El banner ya trae el logo y el nombre, así que no hace falta
-          repetirlos en texto. `priority` lo descarga aunque esté oculto en
-          pantalla: si no, el navegador podría no tenerlo listo al imprimir. */}
+      {/* El logo va centrado arriba del título. `priority` lo descarga aunque
+          esté oculto en pantalla: si no, el navegador podría no tenerlo
+          listo al imprimir. */}
       <Image
-        src="/encabezado-camo.png"
+        src="/logo-camo.png"
         alt="CAMO — Central American Medical Outreach"
-        width={817}
-        height={185}
+        width={300}
+        height={210}
         priority
-        className="w-full h-auto"
+        className="mx-auto h-auto max-w-[220px]"
       />
       <div className="text-center text-lg font-sora font-semibold mt-3">{titulo}</div>
       <div className="text-center text-tinta2 text-sm">

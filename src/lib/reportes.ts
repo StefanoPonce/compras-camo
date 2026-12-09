@@ -59,7 +59,7 @@ export type DatosReporte = {
 /** Tipos de reporte del desplegable "Tipo de reporte" de /reportes.
  *  Los dos comparten el mismo período y el mismo filtro de estados; cambia
  *  QUÉ se cuenta en las tablas. */
-export const TIPOS_REPORTE = ["gestionado", "comprados"] as const;
+export const TIPOS_REPORTE = ["gestionado", "comprados", "ambos"] as const;
 
 export type TipoReporte = (typeof TIPOS_REPORTE)[number];
 
@@ -77,12 +77,14 @@ export function normalizarTipoReporte(reporte: string | null | undefined): TipoR
 /** Título del reporte, igual en pantalla, en el Excel y en el PDF. */
 export function tituloReporte(tipo: TipoReporte): string {
   if (tipo === "comprados") return "Reporte de compras realizadas";
+  if (tipo === "ambos") return "Reporte completo (gestión y compras)";
   return "Reporte de gestión de compras";
 }
 
 /** Nombre corto del archivo descargado (sin fecha): reporte-compras-… */
 export function nombreArchivoReporte(tipo: TipoReporte): string {
   if (tipo === "comprados") return "reporte-compras";
+  if (tipo === "ambos") return "reporte-completo";
   return "reporte-gestion";
 }
 
@@ -155,6 +157,9 @@ export function etiquetaFiltro(estadoParam: string | null | undefined): string {
  *   "comprados"  → solo lo que el módulo Compras ya registró como comprado:
  *                  las requisiciones sin unidades compradas no entran y cada
  *                  renglón aporta su cantidadComprada, no la que se pidió.
+ *   "ambos"      → todas las requisiciones del período (como gestión) y se
+ *                  muestran todas las tablas (estado, proveedor, material,
+ *                  categoría) usando las cantidades pedidas.
  *
  * El filtro `estado` se aplica encima, en los tres casos.
  */

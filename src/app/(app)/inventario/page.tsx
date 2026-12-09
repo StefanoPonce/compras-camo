@@ -6,6 +6,10 @@ import Link from "next/link";
 import { puede, puedeVerModulo, inventarioPropio, nombreRol } from "@/lib/permisos";
 import FormularioDescargo from "./formulario-descargo";
 import FiltroGerenciaInventario from "./filtro-gerencia-inventario";
+import BotonExportarPdf from "../boton-exportar-pdf";
+import BotonExportarExcel from "../boton-exportar-excel";
+import BotonPdf from "../boton-pdf";
+import EncabezadoImpresion from "../encabezado-impresion";
 import { fechaHoraHN } from "@/lib/fechas";
 import { textoDependencia, SIN_AREA_ASIGNADA } from "@/lib/dependencias";
 
@@ -60,14 +64,27 @@ export default async function Inventario({ searchParams }: { searchParams: { mat
 
   return (
     <>
-      <div className="flex items-start gap-3 flex-wrap mb-4">
+      {/* Encabezado de impresión: logo de CAMO, título y fecha de generación.
+          Solo se ve al imprimir o al guardar como PDF (clase solo-impresion). */}
+      <EncabezadoImpresion
+        titulo="Descargo de inventario"
+        descripcion=""
+        usuario={sesion.user.name || sesion.user.usuario || undefined}
+      />
+
+      <div className="flex items-start gap-3 flex-wrap mb-4 no-imprimir">
         <div>
           <h2 className="text-xl font-sora font-semibold">Descargo de inventario</h2>
-          <p className="text-tinta2 text-sm mt-1 max-w-[62ch]">
+          <p className="text-tinta2 text-sm mt-1 max-w-[62ch] no-imprimir">
             {soloPropio
               ? "Salida de bodega: resta la existencia de un material y deja registrado quién lo hizo, cuánto se llevó y para qué."
               : "Salida de productos de bodega: resta la existencia de un material y deja registrado quién lo hizo, cuánto se llevó y para qué."}
           </p>
+        </div>
+        <div className="ml-auto flex gap-2 flex-wrap items-center">
+          <BotonExportarExcel href="/inventario/exportar" />
+          <BotonExportarPdf href="/inventario/exportar-pdf" />
+          <BotonPdf texto="Imprimir" />
         </div>
       </div>
 
@@ -79,11 +96,11 @@ export default async function Inventario({ searchParams }: { searchParams: { mat
         textoVacio="No hay materiales con existencia en el catálogo."
       />
 
-      <h3 className="text-base font-sora font-semibold mb-2.5">
+      <h3 className="text-base font-sora font-semibold mb-2.5 no-imprimir">
         {esAdmin ? "Historial de descargos de inventario" : "Mis descargos"}
       </h3>
-      {esAdmin && descargos.length && (
-        <div className="flex items-end gap-3 flex-wrap mb-3">
+      {esAdmin && (
+        <div className="flex items-end gap-3 flex-wrap mb-3 no-imprimir">
           <div>
             <label htmlFor="filtro-gerencia-inventario" className="block text-xs text-tinta2 mb-1 font-medium">
               Filtrar por gerencia

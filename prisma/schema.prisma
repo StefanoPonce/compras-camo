@@ -265,12 +265,12 @@ model DetalleOrden {
   cantidadComprada Int @default(0)
 
   // El solicitante confirma, producto por producto, que ya le llegó el
-  // material. NO toca el inventario ni el estado guardado de la requisición
-  // (la recepción formal con la suma a la existencia la sigue registrando el
-  // responsable de compras con "Registrar entrega"), pero sí manda en la etiqueta
-  // que se muestra: "Pendiente a recibir" mientras falte alguna confirmación
-  // y "Recibido" cuando todos los renglones la tengan (estadoVisibleDe en
-  // src/lib/estado-gestion.ts). Solo la pone el solicitante de ESTA
+  // material. De ella depende la etiqueta que se muestra: "Pendiente a recibir"
+  // mientras falte alguna confirmación y "Recibido" cuando todos los renglones
+  // la tengan (estadoVisibleDe en src/lib/estado-gestion.ts). Cuando el
+  // solicitante confirma TODOS los renglones, la requisición se cierra como
+  // "Recibida" y lo recibido se suma al inventario (existencia) y se marca cada
+  // renglón como inventariado. Solo la pone el solicitante de ESTA
   // requisición.
   recibidoSolicitante   Boolean   @default(false)
   // Cuándo la puso: queda vacío mientras no se haya confirmado.

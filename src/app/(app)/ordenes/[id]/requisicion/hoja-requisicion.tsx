@@ -22,6 +22,7 @@
 // pinta y se decide el orden.
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import BotonExportarExcel from "../../../boton-exportar-excel";
 import BotonExportarPdf from "../../../boton-exportar-pdf";
 import BotonPdf from "../../../boton-pdf";
 import ImagenLogo from "./imagen-logo";
@@ -156,6 +157,10 @@ export default function HojaRequisicion({ datos }: { datos: DatosHoja }) {
     `?columnas=${encodeURIComponent(visiblesIds)}` +
     `&orientacion=${orientacion}`;
 
+  const hrefExcel =
+    `/ordenes/${datos.id}/requisicion/exportar-excel` +
+    `?columnas=${encodeURIComponent(visiblesIds)}`;
+
   return (
     <>
       {/* Los botones de esta fila no se imprimen: en papel solo va la hoja.
@@ -167,44 +172,15 @@ export default function HojaRequisicion({ datos }: { datos: DatosHoja }) {
           Regresar
         </Link>
         <div className="flex gap-2 flex-wrap">
+          <BotonExportarExcel href={hrefExcel} />
           <BotonExportarPdf href={hrefPdf} />
           <BotonPdf texto="Imprimir" />
         </div>
       </div>
 
-      {/* Elegir la orientación de la hoja. Solo en pantalla; manda el @page
-          (el <style> que se inyecta en el head) y el ?orientacion= del PDF,
-          así que lo que se elige acá es lo que sale en papel y en archivo. */}
-      <fieldset className="no-imprimir border border-borde rounded-lg p-3.5 bg-superficie2 mb-4">
-        <legend className="px-1 font-medium text-sm">Orientación de la hoja</legend>
-        <p className="text-xs text-tinta2 mt-1 mb-3">
-          Elige si la hoja sale apaisada (horizontal) o de pie (vertical). La impresión y el PDF
-          salen en esta misma orientación.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {(["horizontal", "vertical"] as const).map((o) => (
-            <button
-              key={o}
-              type="button"
-              onClick={() => cambiarOrientacion(o)}
-              aria-pressed={orientacion === o}
-              className={
-                "px-3 py-1.5 rounded-lg border text-sm " +
-                (orientacion === o
-                  ? "border-verde bg-verdeclaro text-verde font-medium"
-                  : "border-borde bg-superficie text-tinta2 hover:bg-superficie2")
-              }
-            >
-              {o === "horizontal" ? "▭ " : "▯ "}
-              {ETIQUETAS_ORIENTACION[o]}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
       {/* Elegir columnas y orden. Solo en pantalla: .no-imprimir lo manda a
           esconder el CSS de impresión de globals.css. */}
-      <fieldset className="no-imprimir border border-borde rounded-lg p-3.5 bg-superficie2 mb-4">
+      <fieldset className="no-imprimir border border-borde rounded-lg p-3.5 bg-superficie2 mb-4 w-full">
         <legend className="px-1 font-medium text-sm">Columnas de la hoja</legend>
         <p className="text-xs text-tinta2 mt-1 mb-3">
           Marca las columnas que quieres ver y ordénalas con las flechas. La impresión y el PDF
@@ -263,7 +239,8 @@ export default function HojaRequisicion({ datos }: { datos: DatosHoja }) {
           orientación (centrada en las dos). */}
       <div
         className={
-          "tarjeta p-8 " + (orientacion === "vertical" ? "hoja-vertical" : "hoja-horizontal")
+          "tarjeta p-8 w-full max-w-none " +
+          (orientacion === "vertical" ? "hoja-vertical" : "hoja-horizontal")
         }
       >
         <div className="text-center mb-6">

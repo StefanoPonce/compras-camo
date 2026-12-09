@@ -35,7 +35,16 @@ function requisicionesDelMaterial(
   materialId: number,
 ): RequisicionDelMaterial[] {
   return ordenes
-    .filter((orden) => orden.items.some((renglon) => renglon.material.id === materialId))
+    .filter((orden) => {
+      const renglon = orden.items.find((r) => r.material.id === materialId);
+      if (!renglon) return false;
+      // No mostrar requisiciones ya resueltas de este material: si el renglón
+      // ya entró al inventario, o ya se gestionó/compró todo lo pedido, no
+      // queda nada por hacer en esta ventana (ni en Gestión ni en Compras).
+      const gestionadas = Math.min(Math.max(renglon.cantidadGestionada || 0, 0), renglon.cantidad);
+      const compradas = Math.min(Math.max(renglon.cantidadComprada || 0, 0), renglon.cantidad - gestionadas);
+      return orden.estado === "Aprobada" && !renglon.inventariado && gestionadas + compradas < renglon.cantidad;
+    })
     .map((orden) => {
       const renglon = orden.items.find((r) => r.material.id === materialId)!;
       // Contadores del renglón, recortados al propio renglón: son los que

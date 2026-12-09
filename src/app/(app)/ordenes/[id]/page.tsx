@@ -66,7 +66,6 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
   const sesion = await getServerSession(authOptions);
   if (!sesion || !puedeVerModulo(sesion.user.rol, sesion.user.modulosPermitidos, "ordenes")) redirect("/");
   const puedeAutorizarRol = puede(sesion.user.rol, "ordenes.autorizar", sesion.user.modulosPermitidos);
-  const puedeRecibir = puede(sesion!.user.rol, "ordenes.recibir", sesion!.user.modulosPermitidos);
 
   const o = await prisma.ordenCompra.findUniqueOrThrow({
     where: { id: Number(params.id) },
@@ -112,10 +111,6 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
   // Lo que falta por sumar a la existencia: productos ya resueltos
   // (gestionados o comprados) que todavía no se han contado, y los que siguen
   // sin resolver (esos no entran al inventario).
-  const porContar = o.items
-    .filter((it) => it.estadoGestion !== "Pendiente" && !it.inventariado)
-    .map((it) => it.material.nombre);
-  const pendientes = o.items.filter((it) => it.estadoGestion === "Pendiente").length;
 
   // El ciclo de vida de ESTA requisición: en qué estado (sin aprobar · en
   // proceso de gestión · gestionado · en proceso de compra · entregado) está
@@ -223,27 +218,6 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
       )}
       {o.estado === "Recibida" && o.recibidoPorTxt && (
         <p className="text-xs text-tinta2 mb-4">Requisición recibida: ya no puede editarse.</p>
-      )}
-      {o.estado === "Recibida" && !o.recibidoPorTxt && (
-        <p className="text-xs text-tinta2 mb-4">
-          Ya no queda ningún material por gestionar en esta requisición. Falta registrar el nombre de quien
-          recibió la entrega para sumarlos al inventario.
-        </p>
-      )}
-      {o.estado === "Aprobada" && pendientes > 0 && porContar.length === 0 && (
-        <p className="text-xs text-tinta2 mb-4">
-          Faltan {pendientes} material(es) por resolver: no entran al inventario hasta que se gestionen o se compren.
-        </p>
-      )}
-      {/* Todo resuelto y todavía sin registrar: antes la requisición se
-          cerraba sola en "Recibida" y esta era la indicación que aparecía.
-          Ahora se queda Aprobada, así que se dice aquí qué falta para llegar
-          a "Recibido". */}
-      {o.estado === "Aprobada" && pendientes === 0 && (
-        <p className="text-xs text-tinta2 mb-4">
-          Ya no queda ningún material por resolver. Falta registrar la entrega para sumarlos al inventario y que
-          el solicitante confirme la recepción de cada producto.
-        </p>
       )}
 
       {o.justificacion && <p className="mb-4">{o.justificacion}</p>}
@@ -364,15 +338,12 @@ export default async function DetalleOrden({ params }: { params: { id: string } 
       </p>
       {o.comentario && <p className="bg-superficie2 px-3 py-2.5 rounded-lg text-sm mt-2">{o.comentario}</p>}
 
-      {(puedeAutorizar || puedeRecibir) && !esBorrador && (
+      {puedeAutorizar && !esBorrador && (
         <BotonesOrden
           id={o.id}
           folio={o.folio}
           estado={o.estado}
           puedeAutorizar={puedeAutorizar}
-          puedeRecibir={puedeRecibir}
-          porContar={porContar}
-          pendientes={pendientes}
         />
       )}
     </div>

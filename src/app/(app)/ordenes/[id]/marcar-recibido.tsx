@@ -2,12 +2,15 @@
 // Confirmación de recibo, producto por producto, hecha por el solicitante de
 // la requisición cuando ya le llegó el material.
 //
-// Es una marca informativa: NO suma al inventario ni cambia el estado
-// guardado de la requisición (eso lo registra el responsable de compras con
-// "Registrar entrega"), pero de ella depende la etiqueta que se muestra:
-// mientras falte alguna, la requisición se ve "Pendiente a recibir"; cuando
-// la tienen todos sus renglones, "Recibido". Por eso el botón solo aparece
-// al solicitante de ESA requisición; los demás solo ven si ya se confirmó.
+// Es una marca por renglón: de ella depende la etiqueta que se muestra en
+// pantalla: mientras falte alguna, la requisición se ve "Pendiente a recibir";
+// cuando la tienen todos sus renglones, "Recibido". Por eso el botón solo
+// aparece al solicitante de ESA requisición; los demás solo ven si ya se
+// confirmó.
+//
+// Cuando el solicitante confirma TODOS los productos, la requisición se cierra
+// como "Recibida" y lo recibido se suma al inventario de cada material
+// (existencia) y se marca cada renglón como inventariado.
 //
 // La marca es DEFINITIVA: al confirmarla el botón desaparece y solo queda la
 // etiqueta con la fecha. No se ofrece forma de quitarla (ni en la interfaz ni
@@ -42,8 +45,9 @@ export default function MarcarRecibido({ lineaId, material, confirmado, fecha, p
       titulo: "Confirmar recepción",
       mensaje:
         `¿Confirmar que ya recibiste "${material}"?\n\n` +
-        `Es solo el registro de que te llegó: no modifica el inventario ni el estado guardado de la requisición.\n` +
-        `Cuando confirmes todos los productos, la requisición se mostrará como "Recibido".\n\n` +
+        `Es el registro de que te llegó el material.\n` +
+        `Cuando confirmes TODOS los productos de esta requisición, se cierra como "Recibida"\n` +
+        `y lo recibido se suma al inventario automáticamente.\n\n` +
         `Esta confirmación es definitiva: una vez hecha no se puede deshacer.`,
       textoConfirmar: "Sí, lo recibí",
       peligro: true,
